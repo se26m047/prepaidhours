@@ -1,0 +1,177 @@
+import { and, asc, count, desc, eq, gt, inArray, isNull, sql, sum } from "drizzle-orm";
+import { z } from "zod";
+import { db, type Tx } from "@/db/client";
+import { booking, bookingAllocation, company, pkg, user } from "@/db/schema";
+import { AppError } from "@/lib/errors";
+import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
+import { notifyLowBalance } from "@/modules/notifications/service";
+import { allocate } from "./allocate";
+import { formatMinutes } from "@/lib/time";
+
+/** US-09: unter 2 Stunden wird einmal gewarnt. */
+export const LOW_BALANCE_MINUTES = 120;
+
+export const bookingInput = z.object({
+  workDate: z.iso.date({ message: "Datum im Format JJJJ-MM-TT angeben." }),
+  description: z.string().trim().min(1, "Beschreibung fehlt.").max(500),
+  durationMinutes: z
+    .number()
+    .int()
+    .positive("Dauer muss größer als 0 sein.")
+    .multipleOf(15, "Dauer nur in 15-Minuten-Schritten."),
+});
+export type BookingInput = z.infer<typeof bookingInput>;
+
+export const cancelInput = z.object({ reason: z.string().trim().min(1, "Grund fehlt.").max(500) });
+
+/** Guthaben = Summe der Restminuten aller bezahlten Pakete (FA-03). */
+export async function balanceOf(companyId: string, q: Tx | typeof db = db): Promise<number> {
+  const [row] = await q
+    .select({ total: sum(pkg.remainingMinutes).mapWith(Number) })
+    .from(pkg)
+    .where(and(eq(pkg.companyId, companyId), eq(pkg.status, "paid")));
+  return row?.total ?? 0;
+}
+
+async function assertCompanyExists(tx: Tx, companyId: string) {
+  const [c] = await tx.select({ id: company.id }).from(company).where(eq(company.id, companyId));
+  if (!c) throw new AppError("NOT_FOUND", "Firma nicht gefunden.");
+}
+
+/**
+ * Bucht Arbeitszeit (US-07, US-08). Alles in EINER Transaktion (ADR-002):
+ * 1. bezahlte Pakete mit Rest sperren (FOR UPDATE), älteste zuerst
+ * 2. reicht die Summe nicht: ganze Buchung ablehnen
+ * 3. sonst Buchung speichern und Minuten auf die Pakete verteilen
+ * Der CHECK auf remaining_minutes ist die zweite Sicherung, falls hier ein Fehler wäre.
+ */
+export async function createBooking(actor: Actor | null, companyId: string, raw: unknown) {
+  const admin = requireAdmin(actor);
+  const input = bookingInput.parse(raw);
+
+  const result = await db.transaction(async (tx) => {
+    await assertCompanyExists(tx, companyId);
+
+    const packages = await tx
+      .select({ id: pkg.id, remainingMinutes: pkg.remainingMinutes })
+      .from(pkg)
+      .where(and(eq(pkg.companyId, companyId), eq(pkg.status, "paid"), gt(pkg.remainingMinutes, 0)))
+      .orderBy(asc(pkg.paidAt), asc(pkg.id))
+      .for("update");
+
+    const plan = allocate(packages, input.durationMinutes);
+    if (!plan.ok) {
+      throw new AppError(
+        "INSUFFICIENT_BALANCE",
+        `Nicht genug Guthaben. Übrig sind nur noch ${formatMinutes(plan.availableMinutes)}.`,
+        { remainingMinutes: plan.availableMinutes },
+      );
+    }
+
+    const [created] = await tx
+      .insert(booking)
+      .values({ companyId, createdBy: admin.userId, ...input })
+      .returning();
+
+    for (const a of plan.allocations) {
+      await tx
+        .update(pkg)
+        .set({ remainingMinutes: sql`${pkg.remainingMinutes} - ${a.minutes}` })
+        .where(eq(pkg.id, a.packageId));
+      await tx.insert(bookingAllocation).values({ bookingId: created.id, packageId: a.packageId, companyId, minutes: a.minutes });
+    }
+
+    const available = packages.reduce((s, p) => s + p.remainingMinutes, 0);
+    const newBalance = available - input.durationMinutes;
+
+    // US-09: Warnflag in derselben Transaktion setzen. Nur wer es setzt, verschickt die Mail.
+    let warn = false;
+    if (newBalance < LOW_BALANCE_MINUTES) {
+      const flagged = await tx
+        .update(company)
+        .set({ lowBalanceWarnedAt: sql`now()` })
+        .where(and(eq(company.id, companyId), isNull(company.lowBalanceWarnedAt)))
+        .returning({ id: company.id });
+      warn = flagged.length > 0;
+    }
+    return { booking: created, balanceMinutes: newBalance, warn };
+  });
+
+  // E-Mails erst nach dem Commit
+  if (result.warn) {
+    const customers = await db.select({ email: user.email }).from(user).where(eq(user.companyId, companyId));
+    await Promise.all(customers.map((c) => notifyLowBalance(c.email, result.balanceMinutes)));
+  }
+  return { booking: result.booking, balanceMinutes: result.balanceMinutes };
+}
+
+/**
+ * Storniert eine Buchung (US-10). Die Buchung bleibt gespeichert (FA-10).
+ * Bedingtes Update: ein zweiter, gleichzeitiger Aufruf findet keine Zeile mehr.
+ */
+export async function cancelBooking(actor: Actor | null, bookingId: string, raw: unknown) {
+  requireAdmin(actor);
+  const { reason } = cancelInput.parse(raw);
+
+  return db.transaction(async (tx) => {
+    const [cancelled] = await tx
+      .update(booking)
+      .set({ cancelledAt: sql`now()`, cancelReason: reason })
+      .where(and(eq(booking.id, bookingId), isNull(booking.cancelledAt)))
+      .returning();
+    if (!cancelled) {
+      const [exists] = await tx.select({ id: booking.id }).from(booking).where(eq(booking.id, bookingId));
+      if (!exists) throw new AppError("NOT_FOUND", "Buchung nicht gefunden.");
+      throw new AppError("INVALID_STATUS", "Die Buchung ist schon storniert.");
+    }
+
+    const allocations = await tx
+      .select()
+      .from(bookingAllocation)
+      .where(eq(bookingAllocation.bookingId, bookingId));
+
+    // Pakete in derselben Reihenfolge sperren wie beim Buchen (paid_at, id): kein Deadlock
+    await tx
+      .select({ id: pkg.id })
+      .from(pkg)
+      .where(inArray(pkg.id, allocations.map((a) => a.packageId)))
+      .orderBy(asc(pkg.paidAt), asc(pkg.id))
+      .for("update");
+
+    for (const a of allocations) {
+      await tx
+        .update(pkg)
+        .set({ remainingMinutes: sql`${pkg.remainingMinutes} + ${a.minutes}` })
+        .where(eq(pkg.id, a.packageId));
+    }
+
+    const balance = await balanceOf(cancelled.companyId, tx);
+    if (balance >= LOW_BALANCE_MINUTES) {
+      await tx.update(company).set({ lowBalanceWarnedAt: null }).where(eq(company.id, cancelled.companyId));
+    }
+    return { booking: cancelled, balanceMinutes: balance };
+  });
+}
+
+export const PAGE_SIZE = 50;
+
+/** Verlauf einer Firma, neueste zuerst (US-03). */
+export async function listBookings(companyId: string, page = 1) {
+  const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select()
+      .from(booking)
+      .where(eq(booking.companyId, companyId))
+      .orderBy(desc(booking.workDate), desc(booking.createdAt))
+      .limit(PAGE_SIZE)
+      .offset(offset),
+    db.select({ total: count() }).from(booking).where(eq(booking.companyId, companyId)),
+  ]);
+  return { rows, total, pageSize: PAGE_SIZE };
+}
+
+/** Für den Kunden: nur die eigene Firma, die ID kommt aus der Session. */
+export function listMyBookings(actor: Actor | null, page = 1) {
+  return listBookings(requireCustomer(actor), page);
+}
