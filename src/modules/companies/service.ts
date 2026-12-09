@@ -52,7 +52,9 @@ export async function resendInvite(actor: Actor | null, userId: string) {
   await sendPasswordSetupLink(u.email, "invite");
 }
 
-const balanceSql = sql<number>`coalesce((select sum(${pkg.remainingMinutes}) from ${pkg} where ${pkg.companyId} = ${company.id} and ${pkg.status} = 'paid'), 0)`.mapWith(Number);
+// Spalten bewusst mit Tabellennamen: Drizzle lässt sie in einer Abfrage über nur eine Tabelle weg,
+// dann würde die Unterabfrage "company_id" = "id" innerhalb von package vergleichen.
+const balanceSql = sql<number>`coalesce((select sum(p.remaining_minutes) from ${pkg} p where p.company_id = "company"."id" and p.status = 'paid'), 0)`.mapWith(Number);
 
 export async function listCompanies(actor: Actor | null) {
   requireAdmin(actor);
