@@ -1,0 +1,41 @@
+# Lokal und auf dem Server gleich (ADR-003). Lokal reicht: docker compose up -d db
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: prepaidhours
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prepaidhours}
+      POSTGRES_DB: prepaidhours
+    volumes: [pgdata:/var/lib/postgresql/data]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prepaidhours"]
+      interval: 5s
+      retries: 10
+
+  # Migrationen als eigener Schritt vor dem Start (docs/hosting.md)
+  migrate:
+    build: .
+    command: ["npm", "run", "db:migrate"]
+    env_file: .env
+    depends_on: { db: { condition: service_healthy } }
+    profiles: [deploy]
+
+  app:
+    build: .
+    env_file: .env
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:3000:3000"]
+    profiles: [deploy]
+
+  # Cloudflare Tunnel statt offener Ports (ADR-005). Token kommt aus .env, nie aus dem Repository.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on: [app]
+    profiles: [deploy]
+
+volumes:
+  pgdata:
