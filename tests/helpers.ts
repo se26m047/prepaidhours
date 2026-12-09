@@ -5,7 +5,7 @@ import { company, pkg, user } from "@/db/schema";
 import type { Actor } from "@/modules/auth/actor";
 
 export async function resetDb() {
-  await db.execute(sql`truncate booking_allocation, booking, package, "user", company restart identity cascade`);
+  await db.execute(sql`truncate work_request, booking_allocation, booking, package, "user", company restart identity cascade`);
 }
 
 export async function makeAdmin(): Promise<Actor> {

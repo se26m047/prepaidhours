@@ -5,6 +5,7 @@ import { booking, bookingAllocation, company, pkg, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { notifyLowBalance } from "@/modules/notifications/service";
+import { completeWithBooking } from "@/modules/work-requests/service";
 import { allocate } from "./allocate";
 import { formatMinutes } from "@/lib/time";
 
@@ -19,6 +20,8 @@ export const bookingInput = z.object({
     .int()
     .positive("Dauer muss größer als 0 sein.")
     .multipleOf(15, "Dauer nur in 15-Minuten-Schritten."),
+  // US-13: diese Buchung erledigt eine Arbeitsanfrage des Kunden
+  workRequestId: z.uuid().optional(),
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -47,7 +50,7 @@ async function assertCompanyExists(tx: Tx, companyId: string) {
  */
 export async function createBooking(actor: Actor | null, companyId: string, raw: unknown) {
   const admin = requireAdmin(actor);
-  const input = bookingInput.parse(raw);
+  const { workRequestId, ...input } = bookingInput.parse(raw);
 
   const result = await db.transaction(async (tx) => {
     await assertCompanyExists(tx, companyId);
@@ -72,6 +75,8 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
       .insert(booking)
       .values({ companyId, createdBy: admin.userId, ...input })
       .returning();
+
+    if (workRequestId) await completeWithBooking(tx, workRequestId, companyId, created.id);
 
     for (const a of plan.allocations) {
       await tx
