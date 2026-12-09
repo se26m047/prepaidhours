@@ -89,3 +89,48 @@ Was die AI übersehen hätte, wenn wir nur den ersten Entwurf genommen hätten: 
 ## Fazit Phase 2
 
 Claude war gut darin, die Anforderungen in technische Entscheidungen zu übersetzen und Alternativen gegenüberzustellen. Den größten Wert hatte aber das zweite, unabhängige Review: Der Entwurf allein hat überzeugend gewirkt und trotzdem Lücken gehabt. Bei zwei Empfehlungen haben wir uns bewusst anders entschieden, weil sie nicht zu unserer Zielgruppe bzw. zu unserem Grundsatz „nichts löschen" gepasst haben. Die Arbeitsteilung hat sich bewährt: Die AI schlägt Optionen vor, eine unabhängige AI sucht Schwächen, und wir entscheiden. Fakten wie Preise mussten wir selbst nachprüfen, weil die Quellen sich widersprochen haben.
+
+# Phase 3: Implementierung
+
+Auch in Phase 3 haben wir Claude Code (Claude Opus 5.5) direkt im Repository verwendet. Grundlage waren `docs/architecture.md` und die ADRs. Wir haben nicht die ganze Anwendung mit einem Prompt erzeugt, sondern in kleinen Schritten, jeder mit einem eigenen Commit (siehe `git log`): Setup, Datenbank, Buchen, Pakete, Login, API, Seiten.
+
+## 1. Neue Funktion generieren: Buchen mit Aufteilung auf Pakete
+
+Auftrag an Claude Code (sinngemäß):
+> Implementiere US-07 und US-08 nach ADR-002. Trenne die Regel „ältestes Paket zuerst, aufteilen, sonst ganz ablehnen“ als reine Funktion ohne Datenbank ab, damit wir sie einzeln testen können. Der Service sperrt die bezahlten Pakete mit FOR UPDATE und schreibt Buchung, Restminuten und Zuordnung in einer Transaktion.
+
+Ergebnis: `src/modules/bookings/allocate.ts` (reine Funktion, 5 Unit-Tests) und `createBooking` in `src/modules/bookings/service.ts`. Die eigene Datei `allocate.ts` war schon in der Projektstruktur in `docs/architecture.md` geplant. So bleibt die Regel lesbar und ohne Datenbank testbar.
+
+## 2. Fehler analysieren und beheben
+
+**Typfehler beim Passwort-Hashing.** Der erste Entwurf hat `Algorithm.Argon2id` aus `@node-rs/argon2` verwendet. `tsc` meldete:
+
+> TS2748: Cannot access ambient const enums when 'isolatedModules' is enabled.
+
+Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js kompiliert jede Datei einzeln (`isolatedModules`). So einen Enum kann man dann nicht als Wert verwenden. Die Lösung ist der Zahlenwert (2) direkt. Weil eine nackte Zahl leicht falsch sein kann, liegt das Hashing jetzt in einer eigenen Datei `src/modules/auth/password.ts`, und ein Test prüft, dass der Hash wirklich mit `$argon2id$` beginnt.
+
+**Fehlermeldungen im Probelauf.** Beim Durchspielen des MVP-Ablaufs über die echte API kamen zwei Meldungen mit Rohwerten zurück: „Übrig sind nur noch 0 Minuten“ und „das Paket ist im Status paid“. US-08 verlangt eine verständliche Meldung, wie viel noch übrig ist. Jetzt steht dort „0:00 h“ und „schon bezahlt“.
+
+## 3. Refactoring
+
+- **Passwort-Hashing an einer Stelle:** Better Auth und das Seed-Skript haben das Hashing zuerst jeweils selbst aufgerufen. Jetzt verwenden beide `hashPassword()` aus `password.ts`. Damit kann der Algorithmus nur an einer Stelle falsch sein.
+- **Status-Texte:** Die deutschen Bezeichnungen der Paketstatus lagen zuerst bei den Seiten. Als auch der Service sie für Fehlermeldungen brauchte, haben wir sie nach `src/modules/packages/labels.ts` verschoben, damit der Service nicht von der Oberfläche abhängt.
+
+## 4. Was wir an der AI-Arbeit selbst geprüft haben
+
+- **Ist der wichtigste Test überhaupt aussagekräftig?** Alle 17 Tests waren beim ersten Lauf grün. Das haben wir nicht einfach geglaubt. Wir haben die Zeilensperre (`.for("update")`) testweise entfernt: Der Test aus NFA-01 schlug fehl, nur 2 statt 5 Buchungen gingen durch. Erst damit war klar, dass der Test den Fehler wirklich findet. Die Sperre ist danach wieder drin.
+- **Verhält sich Better Auth so, wie der Entwurf annimmt?** Die Einladung setzt voraus, dass Better Auth beim Passwort-Reset ein Konto anlegt, wenn der Benutzer noch keins hat. Das stand nicht in der Doku. Wir haben es im Quellcode von Better Auth nachgelesen (`resetCredentialPassword`) und im Probelauf bestätigt.
+- **Abhängigkeiten:** Alle Pakete sind auf eine feste Version gepinnt. Für E-Mails verwenden wir kein SDK, sondern einen einzigen `fetch`-Aufruf an die Brevo-API. Statt einer UI-Bibliothek gibt es eine CSS-Datei.
+
+## Unterschiede zwischen AI-Vorschlag und finaler Umsetzung
+
+| Stelle | AI-Vorschlag | Final | Warum |
+|---|---|---|---|
+| Argon2-Algorithmus | `Algorithm.Argon2id` | Zahlenwert in eigener Datei plus Test | Typfehler mit `isolatedModules`, Test sichert den Wert ab |
+| Fehlermeldung Überbuchung | Minuten als Zahl | `h:mm` wie im Rest der App | US-08: verständliche Meldung |
+| Middleware für Umleitungen | in der Architektur geplant | Umleitung in den Layouts | gleiche Wirkung, weniger Code, siehe `docs/implementation.md` |
+| Caddy für HTTPS | Phase-2-Architektur | Cloudflare Tunnel | ADR-005 |
+
+## Fazit Phase 3
+
+Claude Code hat den größten Teil des Codes geschrieben. Den Unterschied haben die kleinen Schritte und die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
