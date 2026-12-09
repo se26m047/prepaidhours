@@ -1,12 +1,53 @@
 import { formatCents, formatDate, formatMinutes } from "@/lib/time";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
+import { BoxIcon, ClockIcon } from "./icons";
 
-/** Restguthaben groß, mit Balken und einem Satz, was er bedeutet (US-02, US-09) */
-export function BalanceCard({ balance, purchased, audience, children }: {
+/** Farbiges Band oben mit großem Titel. Die erste Karte danach (Klasse "lift") liegt halb darüber. */
+export function Band({ title, sub, kicker }: { title: string; sub?: React.ReactNode; kicker?: React.ReactNode }) {
+  return (
+    <div className="band">
+      <div className="band-in">
+        {kicker && <div className="band-kicker">{kicker}</div>}
+        <h1>{title}</h1>
+        {sub && <p>{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Stunden groß, Minuten klein und hochgestellt: 25:00 h liest sich als „25 Stunden“. */
+export function Hours({ minutes, tone }: { minutes: number; tone?: "ok" | "low" | "empty" | "muted" }) {
+  const h = Math.floor(minutes / 60);
+  const m = String(minutes % 60).padStart(2, "0");
+  return (
+    <span className={`hours${tone ? " " + tone : ""}`} aria-label={formatMinutes(minutes)}>
+      {h}<span className="hours-min">:{m}</span><span className="hours-unit">h</span>
+    </span>
+  );
+}
+
+/** Kleine Kennzahlen, die waagrecht scrollen */
+export function Strip({ items, lift }: { items: { label: string; value: React.ReactNode; note?: React.ReactNode; tone?: "warn" | "ok" }[]; lift?: boolean }) {
+  return (
+    <div className={`strip${lift ? " lift" : ""}`}>
+      {items.map((i) => (
+        <div className="scard" key={i.label}>
+          <span className="scard-label">{i.label}</span>
+          <b className="scard-value">{i.value}</b>
+          {i.note && <span className={`scard-note${i.tone ? " " + i.tone : ""}`}>{i.note}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Restguthaben als Hauptkarte, mit dem wichtigsten nächsten Schritt unten (US-02, US-09) */
+export function BalanceCard({ balance, purchased, audience, foot, lift }: {
   balance: number;
   purchased: number;
   audience: "kunde" | "admin";
-  children?: React.ReactNode;
+  foot?: React.ReactNode;
+  lift?: boolean;
 }) {
   const level = balance <= 0 ? "empty" : balance < LOW_BALANCE_MINUTES ? "low" : "ok";
   const pct = purchased > 0 ? Math.max(0, Math.min(100, (balance / purchased) * 100)) : 0;
@@ -14,22 +55,27 @@ export function BalanceCard({ balance, purchased, audience, children }: {
     kunde: {
       empty: "Ihr Guthaben ist aufgebraucht. Neue Arbeiten können erst gebucht werden, wenn neue Stunden bezahlt sind.",
       low: "Ihr Guthaben wird knapp. Am besten jetzt Stunden nachkaufen.",
-      ok: "So viel Zeit steht für Ihre IT-Arbeiten noch bereit.",
+      ok: purchased > 0 ? `von ${formatMinutes(purchased)} gekauften Stunden übrig` : "So viel Zeit steht für Ihre IT-Arbeiten bereit.",
     },
     admin: {
       empty: "Kein Guthaben. Buchen geht erst wieder, wenn neue Stunden bezahlt sind.",
       low: "Unter 2 Stunden. Der Kunde wurde per E-Mail erinnert.",
-      ok: "Dieses Guthaben kann gebucht werden.",
+      ok: purchased > 0 ? `von ${formatMinutes(purchased)} bezahlten Stunden übrig` : "Dieses Guthaben kann gebucht werden.",
     },
   }[audience][level];
   return (
-    <section className="balance-card" aria-label="Restguthaben">
-      <span className="balance-label">Restguthaben</span>
-      <span className={`balance-value${level === "ok" ? "" : " " + level}`}>{formatMinutes(balance)}</span>
-      {purchased > 0 && <div className={`meter${level === "low" ? " low" : ""}`} aria-hidden><span style={{ width: `${pct}%` }} /></div>}
-      <p className="balance-note">{note}</p>
-      {children}
-    </section>
+    <article className={`pcard balance ${level}${lift ? " lift" : ""}`} aria-label="Restguthaben">
+      <div className="pcard-body">
+        <div className="pcard-top">
+          <h2>Restguthaben</h2>
+          <span className="icon-circle"><ClockIcon /></span>
+        </div>
+        <Hours minutes={balance} tone={level} />
+        {purchased > 0 && <div className={`meter${level === "ok" ? "" : " " + level}`} aria-hidden><span style={{ width: `${pct}%` }} /></div>}
+        <p className="pcard-sub">{note}</p>
+      </div>
+      {foot && <div className="pcard-foot">{foot}</div>}
+    </article>
   );
 }
 
@@ -37,7 +83,7 @@ type Pkg = { id: string; status: "requested" | "open" | "paid" | "rejected"; tot
 
 const STEP = { requested: 0, open: 1, paid: 2 } as const;
 
-/** Wo ein Paket gerade steht: Angefragt → Rechnung → Bezahlt */
+/** Wo eine Anfrage gerade steht: Angefragt → Rechnung offen → Bezahlt */
 export function PackageSteps({ status }: { status: Pkg["status"] }) {
   if (status === "rejected") return <span className="badge off">abgelehnt</span>;
   const now = STEP[status];
@@ -64,7 +110,62 @@ export function packageSubtitle(p: Pkg, audience: "kunde" | "admin") {
   }
 }
 
+const CARD_TITLE = { requested: "Angefragt", open: "Rechnung offen", paid: "Bezahlt", rejected: "Abgelehnt" } as const;
+
+/** Eine gekaufte oder angefragte Stundenmenge als Karte; der Streifen oben zeigt den Status */
+export function PackageCard({ p, audience, foot }: { p: Pkg; audience: "kunde" | "admin"; foot?: React.ReactNode }) {
+  const paid = p.status === "paid";
+  return (
+    <article className={`pcard ${p.status}`}>
+      <div className="pcard-body">
+        <div className="pcard-top">
+          <h3>{CARD_TITLE[p.status]}</h3>
+          <span className="icon-circle"><BoxIcon /></span>
+        </div>
+        <Hours minutes={paid ? p.remainingMinutes : p.totalMinutes} tone={paid ? "ok" : "muted"} />
+        {paid
+          ? <><div className="meter" aria-hidden><span style={{ width: `${(p.remainingMinutes / p.totalMinutes) * 100}%` }} /></div><p className="pcard-sub">von {formatMinutes(p.totalMinutes)} übrig · bezahlt am {formatDate(p.paidAt!)}</p></>
+          : <p className="pcard-sub">{packageSubtitle(p, audience)}</p>}
+      </div>
+      {foot && <div className="pcard-foot">{foot}</div>}
+    </article>
+  );
+}
+
+/** Bezahlte Stunden mit Rest, kompakt in einer Karte: was davon noch übrig ist */
+export function PaidList({ packages }: { packages: Pkg[] }) {
+  return (
+    <section className="card">
+      <div className="rows">
+        {packages.map((p) => (
+          <div className="row" key={p.id}>
+            <span className="icon-circle small paid-dot"><BoxIcon /></span>
+            <div className="row-main">
+              <div className="row-title">{formatMinutes(p.totalMinutes)} gekauft</div>
+              <div className="row-sub">bezahlt am {formatDate(p.paidAt!)}</div>
+              <div className="meter thin" aria-hidden><span style={{ width: `${(p.remainingMinutes / p.totalMinutes) * 100}%` }} /></div>
+            </div>
+            <div className="row-end"><span className="amount">{formatMinutes(p.remainingMinutes)}</span><span className="row-sub">übrig</span></div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** Gekaufte Minuten der Pakete, die noch Guthaben haben: Basis für den Balken */
 export function purchasedOfActive(packages: Pkg[]) {
   return packages.filter((p) => p.status === "paid" && p.remainingMinutes > 0).reduce((s, p) => s + p.totalMinutes, 0);
+}
+
+/** Verbrauchte Minuten über alle bezahlten Pakete, ohne stornierte Buchungen */
+export function usedMinutes(packages: Pkg[]) {
+  return packages.filter((p) => p.status === "paid").reduce((s, p) => s + p.totalMinutes - p.remainingMinutes, 0);
+}
+
+/** Aktiv = bezahlt mit Rest, angefragt oder offen. Der Rest ist Verlauf. */
+export function splitPackages<T extends Pkg>(packages: T[]) {
+  const active = packages.filter((p) => p.status === "requested" || p.status === "open" || (p.status === "paid" && p.remainingMinutes > 0));
+  const past = packages.filter((p) => !active.includes(p));
+  return { active, past };
 }

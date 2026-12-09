@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { postJson } from "./post";
 import { Sheet } from "./sheet";
-import { BoxIcon, ClockIcon, MailIcon, PlusIcon, UserPlusIcon } from "./icons";
+import { BoxIcon, ChevronIcon, ClockIcon, MailIcon, MoreIcon, PlusIcon, UserPlusIcon } from "./icons";
 
 // ---------------------------------------------------------------------------
 // Gemeinsame Bausteine
@@ -54,6 +54,29 @@ function Chips({ options, value, onChange, format }: { options: number[]; value:
   );
 }
 
+type As = "tile" | "link" | "item" | "button";
+
+/** Derselbe Auslöser in vier Formen: Kachel, Link unten in einer Karte, Eintrag im „…“-Menü, normaler Knopf */
+function Trigger({ as, icon, label, onClick, primary }: { as: As; icon: React.ReactNode; label: string; onClick: () => void; primary?: boolean }) {
+  if (as === "link") return <button type="button" className="card-link" onClick={onClick}>{label}</button>;
+  if (as === "item") return <button type="button" className="menu-item" onClick={onClick}><span className="icon">{icon}</span><span>{label}</span><ChevronIcon /></button>;
+  if (as === "button") return <button type="button" className="btn" onClick={onClick}>{icon}{label}</button>;
+  return <Tile primary={primary} icon={icon} label={label} onClick={onClick} />;
+}
+
+/** „…“ unten rechts in einer Karte: weitere, seltenere Aktionen */
+export function MoreMenu({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="more" aria-label="Weitere Aktionen" onClick={() => setOpen(true)}><MoreIcon /></button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
+        <div className="menu">{children}</div>
+      </Sheet>
+    </>
+  );
+}
+
 const ErrorText = ({ text }: { text: string | null }) => (text ? <p className="msg error" role="alert">{text}</p> : null);
 
 // ---------------------------------------------------------------------------
@@ -61,7 +84,7 @@ const ErrorText = ({ text }: { text: string | null }) => (text ? <p className="m
 // ---------------------------------------------------------------------------
 
 /** US-04: Paket anfragen, mit fertigen Größen zum Antippen */
-export function RequestPackageAction({ asTile = true }: { asTile?: boolean }) {
+export function RequestPackageAction({ as = "tile" }: { as?: As }) {
   const [open, setOpen] = useState(false);
   const [hours, setHours] = useState<number | null>(10);
   const [sent, setSent] = useState(false);
@@ -69,9 +92,7 @@ export function RequestPackageAction({ asTile = true }: { asTile?: boolean }) {
   const close = () => { setOpen(false); setSent(false); a.setError(null); };
   return (
     <>
-      {asTile
-        ? <Tile primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
-        : <button className="btn block" onClick={() => setOpen(true)}>Stunden nachkaufen</button>}
+      <Trigger as={as} primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={close} title="Stunden nachkaufen" subtitle="Wählen Sie, wie viele Stunden Sie möchten. Sie bekommen eine Rechnung, und sobald sie bezahlt ist, steht das Guthaben bereit.">
         {sent ? (
           <>
@@ -99,7 +120,7 @@ export function RequestPackageAction({ asTile = true }: { asTile?: boolean }) {
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240];
 
 /** US-07: Arbeit buchen. Zeigt vorher, wie viel danach übrig bleibt (US-08). */
-export function BookWorkAction({ companyId, balanceMinutes }: { companyId: string; balanceMinutes: number }) {
+export function BookWorkAction({ companyId, balanceMinutes, as = "tile" }: { companyId: string; balanceMinutes: number; as?: As }) {
   const [open, setOpen] = useState(false);
   const [minutes, setMinutes] = useState<number | null>(60);
   const [description, setDescription] = useState("");
@@ -109,7 +130,7 @@ export function BookWorkAction({ companyId, balanceMinutes }: { companyId: strin
   const tooMuch = minutes !== null && after < 0;
   return (
     <>
-      <Tile primary icon={<ClockIcon />} label="Arbeit buchen" onClick={() => setOpen(true)} />
+      <Trigger as={as} primary icon={<ClockIcon />} label="Arbeit buchen" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle="Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst.">
         <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes }); }}>
           <label className="field"><span>Was wurde gemacht?</span>
@@ -135,7 +156,7 @@ export function BookWorkAction({ companyId, balanceMinutes }: { companyId: strin
 }
 
 /** US-06: Paket direkt anlegen (z. B. nach Telefonat) */
-export function NewPackageAction({ companyId }: { companyId: string }) {
+export function NewPackageAction({ companyId, as = "tile" }: { companyId: string; as?: As }) {
   const [open, setOpen] = useState(false);
   const [hours, setHours] = useState<number | null>(10);
   const [rate, setRate] = useState("");
@@ -143,7 +164,7 @@ export function NewPackageAction({ companyId }: { companyId: string }) {
   const cents = Math.round(Number(rate.replace(",", ".")) * 100);
   return (
     <>
-      <Tile icon={<BoxIcon />} label="Stunden anlegen" onClick={() => setOpen(true)} />
+      <Trigger as={as} icon={<BoxIcon />} label="Stunden anlegen" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Stunden anlegen" subtitle="Zum Beispiel nach einem Telefonat. Die Stunden zählen erst, wenn Sie den Zahlungseingang bestätigen. Der Stundensatz lässt sich danach nicht mehr ändern.">
         <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/packages`, { hours, hourlyRateCents: cents }); }}>
           <div className="field"><span>Stunden</span><Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} /></div>
@@ -158,14 +179,14 @@ export function NewPackageAction({ companyId }: { companyId: string }) {
   );
 }
 
-export function ResendInviteAction({ userId, email }: { userId: string; email: string }) {
+export function ResendInviteAction({ userId, email, as = "tile" }: { userId: string; email: string; as?: As }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const a = useAction(() => setDone(true));
   const close = () => { setOpen(false); setDone(false); };
   return (
     <>
-      <Tile icon={<MailIcon />} label="Zugang schicken" onClick={() => setOpen(true)} />
+      <Trigger as={as} icon={<MailIcon />} label="Zugang schicken" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={close} title="Zugang neu schicken" subtitle={`${email} bekommt einen neuen Link, um das Passwort zu setzen. Er gilt 48 Stunden, ältere Links werden ungültig.`}>
         {done
           ? <><div className="hint"><p><strong>Verschickt</strong>Die E-Mail ist unterwegs.</p></div><button className="btn block" onClick={close}>Fertig</button></>
@@ -188,7 +209,7 @@ export function PackageNextStep({ id, status, totalMinutes }: { id: string; stat
   if (status === "requested") {
     return (
       <>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div className="foot-actions">
           <button className="btn small quiet" onClick={() => setSheet("reject")}>Ablehnen</button>
           <button className="btn small" onClick={() => setSheet("confirm")}>Annehmen</button>
         </div>
@@ -248,7 +269,7 @@ export function CancelBookingAction({ id, label }: { id: string; label: string }
 // ---------------------------------------------------------------------------
 
 /** US-05: neuen Kunden anlegen, der eine Einladung bekommt */
-export function NewCustomerAction({ asTile = false }: { asTile?: boolean }) {
+export function NewCustomerAction({ as = "button" }: { as?: As }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [f, setF] = useState({ companyName: "", name: "", email: "" });
@@ -256,9 +277,7 @@ export function NewCustomerAction({ asTile = false }: { asTile?: boolean }) {
   const close = () => { setOpen(false); setDone(null); };
   return (
     <>
-      {asTile
-        ? <Tile primary icon={<UserPlusIcon />} label="Neuer Kunde" onClick={() => setOpen(true)} />
-        : <button className="btn" onClick={() => setOpen(true)}><PlusIcon /> Neuer Kunde</button>}
+      <Trigger as={as} primary icon={as === "button" ? <PlusIcon /> : <UserPlusIcon />} label="Neuer Kunde" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={close} title="Neuer Kunde" subtitle="Der Kunde bekommt eine E-Mail mit einem Link, um sein Passwort zu setzen.">
         {done ? (
           <><div className="hint"><p><strong>Kunde angelegt</strong>Die Einladung an {done} ist unterwegs. Der Link gilt 48 Stunden.</p></div><button className="btn block" onClick={close}>Fertig</button></>

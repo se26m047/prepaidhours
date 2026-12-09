@@ -7,7 +7,7 @@ export default async function CustomerLayout({ children }: { children: React.Rea
   const company = await getMyCompany(actor);
   return (
     <>
-      <Header links={[{ href: "/", label: "Übersicht" }, { href: "/verlauf", label: "Verlauf" }]} who={company.name} role="Kunde" />
+      <Header links={[{ href: "/", label: "Übersicht", icon: "home" }, { href: "/verlauf", label: "Verlauf", icon: "list" }]} who={company.name} role="Kunde" />
       <main className="page">{children}</main>
     </>
   );

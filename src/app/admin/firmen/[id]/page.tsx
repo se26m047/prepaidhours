@@ -6,8 +6,8 @@ import { listBookings } from "@/modules/bookings/service";
 import { listPackages } from "@/modules/packages/service";
 import { AppError } from "@/lib/errors";
 import { formatDate, formatMinutes } from "@/lib/time";
-import { BookWorkAction, CancelBookingAction, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
-import { BalanceCard, PackageSteps, packageSubtitle, purchasedOfActive } from "../../../_components/blocks";
+import { BookWorkAction, CancelBookingAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
+import { BalanceCard, Band, PackageCard, packageSubtitle, PaidList, purchasedOfActive, splitPackages } from "../../../_components/blocks";
 
 export default async function CompanyDetail({ params }: { params: Promise<{ id: string }> }) {
   const actor = await pageActor("admin");
@@ -17,45 +17,45 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
     throw err;
   });
   const [packages, bookings] = await Promise.all([listPackages(id), listBookings(id)]);
+  const { active, past } = splitPackages(packages);
+  const open = active.filter((p) => p.status !== "paid");
+  const paid = active.filter((p) => p.status === "paid");
   const contact = company.contacts[0];
   return (
     <>
-      <div className="hello">
-        <p className="crumb"><Link href="/admin/firmen">← Kunden</Link></p>
-        <h1>{company.name}</h1>
-        {contact && <p>{contact.name} · {contact.email}</p>}
-      </div>
+      <Band
+        kicker={<Link href="/admin/firmen">← Kunden</Link>}
+        title={company.name}
+        sub={contact ? `${contact.name} · ${contact.email}` : undefined}
+      />
 
-      <BalanceCard balance={company.balanceMinutes} purchased={purchasedOfActive(packages)} audience="admin" />
+      <BalanceCard
+        lift
+        balance={company.balanceMinutes}
+        purchased={purchasedOfActive(packages)}
+        audience="admin"
+        foot={<>
+          <BookWorkAction as="link" companyId={id} balanceMinutes={company.balanceMinutes} />
+          <MoreMenu title="Weitere Aktionen">
+            <NewPackageAction as="item" companyId={id} />
+            {contact && <ResendInviteAction as="item" userId={contact.id} email={contact.email} />}
+          </MoreMenu>
+        </>}
+      />
 
-      <div className="tiles">
-        <BookWorkAction companyId={id} balanceMinutes={company.balanceMinutes} />
-        <NewPackageAction companyId={id} />
-        {contact && <ResendInviteAction userId={contact.id} email={contact.email} />}
-      </div>
+      {open.length > 0 && <h2 className="section-title">Zu erledigen</h2>}
+      {open.map((p) => (
+        <PackageCard key={p.id} p={p} audience="admin" foot={<>
+          <span className="foot-label">{p.status === "requested" ? "Neue Anfrage" : "Wartet auf Zahlung"}</span>
+          <PackageNextStep id={p.id} status={p.status} totalMinutes={p.totalMinutes} />
+        </>} />
+      ))}
 
+      {paid.length > 0 && <h2 className="section-title">Bezahlte Stunden</h2>}
+      {paid.length > 0 && <PaidList packages={paid} />}
+
+      <h2 className="section-title">Gebuchte Arbeiten</h2>
       <section className="card">
-        <h2>Gekaufte Stunden</h2>
-        {packages.length === 0 ? (
-          <div className="empty"><strong>Noch keine Stunden gekauft</strong>Erst wenn Stunden bezahlt sind, kann Arbeit gebucht werden. Legen Sie Stunden an oder warten Sie auf die Anfrage des Kunden.</div>
-        ) : (
-          <div className="rows">
-            {packages.map((p) => (
-              <div className="row" key={p.id}>
-                <div className="row-main">
-                  <div className="row-title">{formatMinutes(p.totalMinutes)} gekauft</div>
-                  <div className="row-sub">{packageSubtitle(p, "admin")}</div>
-                  <PackageSteps status={p.status} />
-                </div>
-                <PackageNextStep id={p.id} status={p.status} totalMinutes={p.totalMinutes} />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>Gebuchte Arbeiten</h2>
         {bookings.rows.length === 0 ? (
           <div className="empty"><strong>Noch nichts gebucht</strong>Mit „Arbeit buchen“ ziehen Sie erledigte Arbeit vom Guthaben ab. Der Kunde sieht sie sofort.</div>
         ) : (
@@ -66,13 +66,31 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
                   <div className="row-title">{b.description}</div>
                   <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
                 </div>
-                <span className={`amount${b.cancelledAt ? " struck" : ""}`}>{formatMinutes(b.durationMinutes)}</span>
+                <span className={`amount${b.cancelledAt ? " struck" : " minus"}`}>{b.cancelledAt ? "" : "− "}{formatMinutes(b.durationMinutes)}</span>
                 {!b.cancelledAt && <CancelBookingAction id={b.id} label={`${b.description}, ${formatMinutes(b.durationMinutes)}`} />}
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {past.length > 0 && (
+        <>
+          <h2 className="section-title">Frühere Stunden</h2>
+          <section className="card">
+            <div className="rows">
+              {past.map((p) => (
+                <div className="row" key={p.id}>
+                  <div className="row-main">
+                    <div className="row-title">{formatMinutes(p.totalMinutes)} {p.status === "rejected" ? "abgelehnt" : "aufgebraucht"}</div>
+                    <div className="row-sub">{packageSubtitle(p, "admin")}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }

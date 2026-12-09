@@ -3,10 +3,13 @@ import { pageActor } from "@/modules/auth/session";
 import { listLowBalance } from "@/modules/companies/service";
 import { listByStatus } from "@/modules/packages/service";
 import { formatCents, formatDate, formatMinutes } from "@/lib/time";
-import { NewCustomerAction, PackageNextStep } from "../_components/actions";
-import { ChevronIcon } from "../_components/icons";
+import { PackageNextStep } from "../_components/actions";
+import { Band, Hours, Strip } from "../_components/blocks";
+import { BoxIcon, ChevronIcon } from "../_components/icons";
 
-// Admin-Start: alles, was heute eine Entscheidung braucht, mit dem nächsten Schritt direkt daneben
+const invoice = (p: { hourlyRateCents: number | null; totalMinutes: number }) => ((p.hourlyRateCents ?? 0) * p.totalMinutes) / 60;
+
+// Admin-Start: alles, was heute eine Entscheidung braucht, mit dem nächsten Schritt direkt in der Karte
 export default async function Today() {
   const actor = await pageActor("admin");
   const [requests, unpaid, low] = await Promise.all([
@@ -15,74 +18,60 @@ export default async function Today() {
     listLowBalance(actor),
   ]);
   const todo = requests.length + unpaid.length;
+  const work = [
+    ...requests.map((p) => ({ ...p, sub: `möchte Stunden kaufen · angefragt am ${formatDate(p.requestedAt)}` })),
+    ...unpaid.map((p) => ({ ...p, sub: `Rechnung über ${formatCents(invoice(p))} offen` })),
+  ];
   return (
     <>
-      <div className="hello">
-        <h1>Heute</h1>
-        <p>{todo === 0 ? "Nichts zu erledigen. Alle Anfragen und Rechnungen sind bearbeitet." : `${todo} ${todo === 1 ? "Sache wartet" : "Sachen warten"} auf Sie.`}</p>
-      </div>
+      <Band title="Heute" sub={todo === 0 ? "Nichts zu erledigen. Alle Anfragen und Rechnungen sind bearbeitet." : `${todo} ${todo === 1 ? "Sache wartet" : "Sachen warten"} auf Ihre Entscheidung.`} />
 
-      <div className="tiles">
-        <NewCustomerAction asTile />
-        <Link href="/admin/firmen" className="tile"><span className="icon"><ChevronIcon /></span>Alle Kunden</Link>
-      </div>
+      <Strip lift items={[
+        { label: "Neue Anfragen", value: String(requests.length), note: requests.length ? "annehmen oder ablehnen" : "keine", tone: requests.length ? "warn" : "ok" },
+        { label: "Rechnungen offen", value: String(unpaid.length), note: unpaid.length ? formatCents(unpaid.reduce((s, p) => s + invoice(p), 0)) : "alles bezahlt", tone: unpaid.length ? "warn" : "ok" },
+        { label: "Wenig Guthaben", value: String(low.length), note: low.length ? "unter 2 Stunden" : "alle versorgt", tone: low.length ? "warn" : "ok" },
+      ]} />
 
-      <section className="card">
-        <h2>Neue Stunden-Anfragen</h2>
-        {requests.length === 0 ? (
-          <div className="empty"><strong>Keine Anfragen</strong>Wenn ein Kunde Stunden nachkauft, erscheint die Anfrage hier. Sie nehmen sie an und tragen den Stundensatz ein.</div>
-        ) : (
-          <div className="rows">
-            {requests.map((r) => (
-              <div className="row" key={r.id}>
-                <div className="row-main">
-                  <div className="row-title"><Link href={`/admin/firmen/${r.companyId}`}>{r.companyName}</Link> möchte {formatMinutes(r.totalMinutes)} kaufen</div>
-                  <div className="row-sub">angefragt am {formatDate(r.requestedAt)}</div>
-                </div>
-                <PackageNextStep id={r.id} status={r.status} totalMinutes={r.totalMinutes} />
-              </div>
-            ))}
+      <h2 className="section-title">Zu erledigen</h2>
+      {work.length === 0 ? (
+        <section className="card"><div className="empty"><strong>Alles erledigt</strong>Wenn ein Kunde Stunden nachkauft, erscheint die Anfrage hier. Sie nehmen sie an, und sobald die Rechnung bezahlt ist, bestätigen Sie die Zahlung hier.</div></section>
+      ) : work.map((p) => (
+        <article className={`pcard ${p.status}`} key={p.id}>
+          <div className="pcard-body">
+            <div className="pcard-top">
+              <h3><Link href={`/admin/firmen/${p.companyId}`}>{p.companyName}</Link></h3>
+              <span className="icon-circle"><BoxIcon /></span>
+            </div>
+            <Hours minutes={p.totalMinutes} tone="muted" />
+            <p className="pcard-sub">{p.sub}</p>
           </div>
-        )}
-      </section>
-
-      <section className="card">
-        <h2>Rechnungen offen</h2>
-        {unpaid.length === 0 ? (
-          <div className="empty"><strong>Keine offenen Rechnungen</strong>Angenommene Anfragen warten hier, bis die Zahlung eingegangen ist. Erst dann zählt das Guthaben.</div>
-        ) : (
-          <div className="rows">
-            {unpaid.map((p) => (
-              <div className="row" key={p.id}>
-                <div className="row-main">
-                  <div className="row-title"><Link href={`/admin/firmen/${p.companyId}`}>{p.companyName}</Link> · {formatMinutes(p.totalMinutes)}</div>
-                  <div className="row-sub">Rechnung über {formatCents(((p.hourlyRateCents ?? 0) * p.totalMinutes) / 60)}</div>
-                </div>
-                <PackageNextStep id={p.id} status={p.status} totalMinutes={p.totalMinutes} />
-              </div>
-            ))}
+          <div className="pcard-foot">
+            <span className="foot-label">{p.status === "requested" ? "Neue Anfrage" : "Wartet auf Zahlung"}</span>
+            <PackageNextStep id={p.id} status={p.status} totalMinutes={p.totalMinutes} />
           </div>
-        )}
-      </section>
+        </article>
+      ))}
 
-      <section className="card">
-        <h2>Wenig Guthaben</h2>
-        {low.length === 0 ? (
-          <div className="empty"><strong>Alles im grünen Bereich</strong>Kunden mit weniger als 2 Stunden erscheinen hier. Sie bekommen automatisch eine Erinnerung per E-Mail.</div>
-        ) : (
-          <div className="rows">
-            {low.map((c) => (
-              <Link className="row link" href={`/admin/firmen/${c.id}`} key={c.id}>
-                <div className="row-main">
-                  <div className="row-title">{c.name}</div>
-                  <div className="row-sub">{c.balanceMinutes <= 0 ? "Guthaben aufgebraucht" : "unter 2 Stunden"}</div>
-                </div>
-                <span className={`amount${c.balanceMinutes <= 0 ? " bad" : " low"}`}>{formatMinutes(c.balanceMinutes)}</span>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+      {low.length > 0 && (
+        <>
+          <h2 className="section-title">Wenig Guthaben</h2>
+          <section className="card">
+            <div className="rows">
+              {low.map((c) => (
+                <Link className="row link" href={`/admin/firmen/${c.id}`} key={c.id}>
+                  <span className="avatar" aria-hidden>{c.name.slice(0, 1)}</span>
+                  <div className="row-main">
+                    <div className="row-title">{c.name}</div>
+                    <div className="row-sub">{c.balanceMinutes <= 0 ? "Guthaben aufgebraucht" : "unter 2 Stunden"}</div>
+                  </div>
+                  <span className={`amount${c.balanceMinutes <= 0 ? " bad" : " low"}`}>{formatMinutes(c.balanceMinutes)}</span>
+                  <span className="chev"><ChevronIcon /></span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }

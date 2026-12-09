@@ -5,7 +5,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   await pageActor("admin");
   return (
     <>
-      <Header links={[{ href: "/admin", label: "Heute" }, { href: "/admin/firmen", label: "Kunden" }]} who="Admin" role="Administrator" />
+      <Header links={[{ href: "/admin", label: "Heute", icon: "inbox" }, { href: "/admin/firmen", label: "Kunden", icon: "users" }]} who="Admin" role="Administrator" />
       <main className="page">{children}</main>
     </>
   );
