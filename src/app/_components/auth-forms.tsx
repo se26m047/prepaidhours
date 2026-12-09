@@ -73,19 +73,3 @@ export function SetPasswordForm() {
     </form>
   );
 }
-
-export function LogoutButton() {
-  const router = useRouter();
-  return (
-    <button
-      className="btn block danger"
-      onClick={async () => {
-        await postJson("/api/auth/sign-out");
-        router.replace("/login");
-        router.refresh();
-      }}
-    >
-      Abmelden
-    </button>
-  );
-}

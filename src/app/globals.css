@@ -48,9 +48,16 @@ button { font: inherit; }
 .avatar { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 0.9rem; }
 .account .avatar { width: 28px; height: 28px; font-size: 0.8rem; }
 .avatar.big { width: 48px; height: 48px; font-size: 1.2rem; }
-.account-card { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--radius-sm); background: var(--bg); }
-.account-card strong { display: block; color: var(--ink); }
-.account-card span { color: var(--soft); font-size: 0.9rem; }
+.account[aria-current="page"] { background: rgba(255, 255, 255, 0.16); }
+.profile-head { display: flex; align-items: center; gap: 14px; padding: 14px 0; }
+.profile-head strong { display: block; color: var(--ink); font-size: 1.15rem; }
+.profile-head span { color: var(--soft); }
+.facts { margin: 0; border-top: 1px solid var(--line); }
+.facts > div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.facts > div:first-child { border-top: 0; }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 560px) { .facts > div { grid-template-columns: 1fr; gap: 2px; } }
 
 /* bottom tab bar: phones and tablets */
 .tabbar { display: none; }

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { company, pkg, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
-import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
+import { type Actor, requireActor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { sendPasswordSetupLink } from "@/modules/auth/password-links";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
 
@@ -92,4 +92,13 @@ export async function getMyCompany(actor: Actor | null) {
     .from(company)
     .where(eq(company.id, companyId));
   return c;
+}
+
+/** Für die Konto-Seite: wer angemeldet ist und, bei Kunden, für welche Firma */
+export async function getProfile(actor: Actor | null) {
+  const a = requireActor(actor);
+  const [u] = await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, a.userId));
+  if (!u) throw new AppError("NOT_FOUND", "Konto nicht gefunden.");
+  const companyName = a.role === "customer" ? (await getMyCompany(a)).name : null;
+  return { ...u, role: a.role, companyName };
 }

@@ -2,23 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { LogoutButton } from "./auth-forms";
 import { HomeIcon, InboxIcon, ListIcon, UserIcon, UsersIcon } from "./icons";
-import { Sheet } from "./sheet";
 
-const ICONS = { home: HomeIcon, list: ListIcon, inbox: InboxIcon, users: UsersIcon };
+const ICONS = { home: HomeIcon, list: ListIcon, inbox: InboxIcon, users: UsersIcon, user: UserIcon };
+type NavLink = { href: string; label: string; icon: keyof typeof ICONS };
 
 /**
  * Breit: Marke, Bereiche als Umschalter, Konto rechts.
- * Handy und Tablet: dieselben Bereiche als Leiste unten, mit „Konto“ als letztem Eintrag.
- * Abmelden liegt immer im Konto-Panel und muss dort bestätigt werden.
+ * Handy und Tablet: Bereiche und Konto als Leiste unten.
+ * Abmelden liegt auf der Konto-Seite und wird dort bestätigt.
  */
-export function Header({ links, who, role }: { links: { href: string; label: string; icon: keyof typeof ICONS }[]; who: string; role: string }) {
+export function Header({ links, who, account }: { links: NavLink[]; who: string; account: string }) {
   const path = usePathname();
-  const [open, setOpen] = useState(false);
   const active = (href: string) => (href === "/" || href === "/admin" ? path === href : path.startsWith(href));
-  const initial = who.slice(0, 1).toUpperCase();
+  const tabs: NavLink[] = [...links, { href: account, label: "Konto", icon: "user" }];
   return (
     <>
       <header className="app-header">
@@ -29,14 +26,14 @@ export function Header({ links, who, role }: { links: { href: string; label: str
               <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>{l.label}</Link>
             ))}
           </nav>
-          <button type="button" className="account" onClick={() => setOpen(true)} aria-label={`Konto: ${who}`}>
-            <span className="avatar" aria-hidden>{initial}</span>
+          <Link href={account} className="account" aria-current={active(account) ? "page" : undefined}>
+            <span className="avatar" aria-hidden>{who.slice(0, 1).toUpperCase()}</span>
             <span className="account-name">{who}</span>
-          </button>
+          </Link>
         </div>
       </header>
       <nav className="tabbar" aria-label="Bereiche">
-        {links.map((l) => {
+        {tabs.map((l) => {
           const Icon = ICONS[l.icon];
           return (
             <Link key={l.href} href={l.href} className="tab" aria-current={active(l.href) ? "page" : undefined}>
@@ -44,18 +41,7 @@ export function Header({ links, who, role }: { links: { href: string; label: str
             </Link>
           );
         })}
-        <button type="button" className="tab" onClick={() => setOpen(true)}>
-          <span className="tab-pill"><UserIcon /></span>Konto
-        </button>
       </nav>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Ihr Konto">
-        <div className="account-card">
-          <span className="avatar big" aria-hidden>{initial}</span>
-          <div><strong>{who}</strong><span>{role}</span></div>
-        </div>
-        <LogoutButton />
-        <button type="button" className="btn block quiet" onClick={() => setOpen(false)}>Angemeldet bleiben</button>
-      </Sheet>
     </>
   );
 }

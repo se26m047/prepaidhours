@@ -294,3 +294,46 @@ export function NewCustomerAction({ as = "button" }: { as?: As }) {
     </>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Konto
+// ---------------------------------------------------------------------------
+
+/** US-12 vom Konto aus: Link zum neuen Passwort an die eigene Adresse */
+export function PasswordLinkAction({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const close = () => { setOpen(false); setSent(false); };
+  async function send() {
+    setBusy(true);
+    await postJson("/api/auth/request-password-reset", { email, redirectTo: `${window.location.origin}/passwort-setzen` });
+    setBusy(false);
+    setSent(true);
+  }
+  return (
+    <>
+      <Trigger as="item" icon={<MailIcon />} label="Passwort ändern" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={close} title="Passwort ändern" subtitle={`Wir schicken einen Link an ${email}. Damit setzen Sie ein neues Passwort. Der Link gilt 1 Stunde.`}>
+        {sent
+          ? <><div className="hint"><p><strong>Schauen Sie in Ihr Postfach</strong>Der Link ist unterwegs.</p></div><button className="btn block" onClick={close}>Fertig</button></>
+          : <button className="btn block" disabled={busy} onClick={send}>Link schicken</button>}
+      </Sheet>
+    </>
+  );
+}
+
+/** Abmelden mit Rückfrage */
+export function LogoutAction() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn block danger" onClick={() => setOpen(true)}>Abmelden</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Wirklich abmelden?" subtitle="Beim nächsten Mal melden Sie sich wieder mit E-Mail und Passwort an.">
+        <button type="button" className="btn block danger" onClick={async () => { await postJson("/api/auth/sign-out"); router.replace("/login"); router.refresh(); }}>Ja, abmelden</button>
+        <button type="button" className="btn block quiet" onClick={() => setOpen(false)}>Angemeldet bleiben</button>
+      </Sheet>
+    </>
+  );
+}
