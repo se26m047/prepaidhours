@@ -84,6 +84,14 @@ Als Admin möchte ich eine falsche Buchung stornieren können, damit der Kunde d
 ### US-11 Export (Could)
 Als Kunde möchte ich meinen Verlauf als CSV herunterladen, damit ich ihn intern weitergeben kann.
 
+### US-13 Arbeit anfragen (Should)
+Als Kunde möchte ich im Portal Arbeit anfragen, damit ich nicht extra anrufen oder schreiben muss.
+
+Akzeptanzkriterien:
+- Ich gebe an, was gemacht werden soll, an welchem Tag und ungefähr wie lange (15-Minuten-Schritte). Ich sehe vorher, wie viel Guthaben danach geschätzt übrig bleibt.
+- Die Anfrage bucht nichts. Abgebucht wird erst, wenn der Admin die Arbeit mit der tatsächlichen Dauer bucht. Danach ist die Anfrage erledigt.
+- Der Admin kann eine Anfrage mit Grund ablehnen. Ich sehe offene und abgelehnte Anfragen auf meiner Übersicht.
+
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio |
@@ -99,6 +107,7 @@ Als Kunde möchte ich meinen Verlauf als CSV herunterladen, damit ich ihn intern
 | FA-09 | Unter 2 h Guthaben bekommt der Kunde einmal eine Warnung. | Should |
 | FA-10 | Stornierte Buchungen bleiben gespeichert. | Should |
 | FA-11 | Kunden können ihr Passwort selbst zurücksetzen, Admins können einen neuen Einladungslink schicken. | Must |
+| FA-12 | Ein Kunde kann Arbeit anfragen. Eine Anfrage ändert das Guthaben nicht und wird durch genau eine Buchung derselben Firma erledigt. | Should |
 
 ## Nichtfunktionale Anforderungen
 
@@ -126,3 +135,7 @@ Beim Review der Architektur (siehe `docs/ai-usage.md`, Phase 2) sind zwei Lücke
 
 - **Fehlerhafte Paketanfragen** konnten nie entfernt werden. Neu: Status „abgelehnt" (US-04, FA-04).
 - **Ein Kunde konnte sich aussperren**, wenn die Einladung nicht ankommt oder er das Passwort vergisst. Neu: Einladung erneut senden (US-05) und Passwort vergessen (US-12, FA-11). US-12 ist Must, weil sonst der Grundablauf an einer verlorenen E-Mail scheitern kann.
+
+## Änderungen in Phase 3
+
+Beim Test des Prototyps auf dem iPad ist eine Lücke aufgefallen: Der Kunde konnte Stunden kaufen, aber keine Arbeit anfordern. Das lief weiter über Telefon und E-Mail, also genau das, was PrepaidHours ersetzen soll. Neu: US-13 und FA-12. Gebucht wird weiterhin nur vom Admin, mit der tatsächlichen Dauer, damit nur geleistete Arbeit vom Guthaben abgeht (US-07, US-08 bleiben unverändert).
