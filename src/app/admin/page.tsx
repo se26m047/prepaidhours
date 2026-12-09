@@ -2,9 +2,10 @@ import Link from "next/link";
 import { pageActor } from "@/modules/auth/session";
 import { listLowBalance } from "@/modules/companies/service";
 import { listByStatus } from "@/modules/packages/service";
+import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { formatCents, formatDate, formatMinutes } from "@/lib/time";
-import { PackageNextStep } from "../_components/actions";
-import { Band, Hours, Strip } from "../_components/blocks";
+import { BookWorkAction, DeclineWorkRequestAction, PackageNextStep } from "../_components/actions";
+import { Band, Hours, Strip, WorkRequestCard } from "../_components/blocks";
 import { BoxIcon, ChevronIcon } from "../_components/icons";
 
 const invoice = (p: { hourlyRateCents: number | null; totalMinutes: number }) => ((p.hourlyRateCents ?? 0) * p.totalMinutes) / 60;
@@ -12,12 +13,13 @@ const invoice = (p: { hourlyRateCents: number | null; totalMinutes: number }) =>
 // Admin-Start: alles, was heute eine Entscheidung braucht, mit dem nächsten Schritt direkt in der Karte
 export default async function Today() {
   const actor = await pageActor("admin");
-  const [requests, unpaid, low] = await Promise.all([
+  const [jobs, requests, unpaid, low] = await Promise.all([
+    listOpenWorkRequests(actor),
     listByStatus(actor, "requested"),
     listByStatus(actor, "open"),
     listLowBalance(actor),
   ]);
-  const todo = requests.length + unpaid.length;
+  const todo = jobs.length + requests.length + unpaid.length;
   const work = [
     ...requests.map((p) => ({ ...p, sub: `möchte Stunden kaufen · angefragt am ${formatDate(p.requestedAt)}` })),
     ...unpaid.map((p) => ({ ...p, sub: `Rechnung über ${formatCents(invoice(p))} offen` })),
@@ -27,14 +29,30 @@ export default async function Today() {
       <Band title="Heute" sub={todo === 0 ? "Nichts zu erledigen. Alle Anfragen und Rechnungen sind bearbeitet." : `${todo} ${todo === 1 ? "Sache wartet" : "Sachen warten"} auf Ihre Entscheidung.`} />
 
       <Strip lift items={[
-        { label: "Neue Anfragen", value: String(requests.length), note: requests.length ? "annehmen oder ablehnen" : "keine", tone: requests.length ? "warn" : "ok" },
+        { label: "Arbeit angefragt", value: String(jobs.length), note: jobs.length ? "erledigen und buchen" : "keine", tone: jobs.length ? "warn" : "ok" },
+        { label: "Stunden angefragt", value: String(requests.length), note: requests.length ? "annehmen oder ablehnen" : "keine", tone: requests.length ? "warn" : "ok" },
         { label: "Rechnungen offen", value: String(unpaid.length), note: unpaid.length ? formatCents(unpaid.reduce((s, p) => s + invoice(p), 0)) : "alles bezahlt", tone: unpaid.length ? "warn" : "ok" },
         { label: "Wenig Guthaben", value: String(low.length), note: low.length ? "unter 2 Stunden" : "alle versorgt", tone: low.length ? "warn" : "ok" },
       ]} />
 
       <h2 className="section-title">Zu erledigen</h2>
-      {work.length === 0 ? (
-        <section className="card"><div className="empty"><strong>Alles erledigt</strong>Wenn ein Kunde Stunden nachkauft, erscheint die Anfrage hier. Sie nehmen sie an, und sobald die Rechnung bezahlt ist, bestätigen Sie die Zahlung hier.</div></section>
+      {jobs.map((r) => (
+        <WorkRequestCard
+          key={r.id}
+          r={{ ...r, status: "open", declineReason: null }}
+          title={<Link href={`/admin/firmen/${r.companyId}`}>{r.companyName}</Link>}
+          foot={<>
+            <span className="foot-label">Arbeitsanfrage</span>
+            <div className="foot-actions">
+              <DeclineWorkRequestAction id={r.id} description={r.description} />
+              <BookWorkAction as="small" label="Erledigt, buchen" companyId={r.companyId} balanceMinutes={r.balanceMinutes} request={r} />
+            </div>
+          </>}
+        />
+      ))}
+
+      {jobs.length === 0 && work.length === 0 ? (
+        <section className="card"><div className="empty"><strong>Alles erledigt</strong>Wenn ein Kunde Arbeit anfragt oder Stunden nachkauft, erscheint das hier, mit dem nächsten Schritt direkt in der Karte.</div></section>
       ) : work.map((p) => (
         <article className={`pcard ${p.status}`} key={p.id}>
           <div className="pcard-body">

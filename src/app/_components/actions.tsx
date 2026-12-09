@@ -54,13 +54,18 @@ function Chips({ options, value, onChange, format }: { options: number[]; value:
   );
 }
 
-type As = "tile" | "link" | "item" | "button";
+type As = "tile" | "link" | "item" | "button" | "small" | "none";
+
+/** Heutiges Datum in der Zeitzone des Geräts, als JJJJ-MM-TT */
+const localDate = (offsetDays = 0) => { const d = new Date(); d.setDate(d.getDate() + offsetDays); return d.toLocaleDateString("sv-SE"); };
 
 /** Derselbe Auslöser in vier Formen: Kachel, Link unten in einer Karte, Eintrag im „…“-Menü, normaler Knopf */
 function Trigger({ as, icon, label, onClick, primary }: { as: As; icon: React.ReactNode; label: string; onClick: () => void; primary?: boolean }) {
   if (as === "link") return <button type="button" className="card-link" onClick={onClick}>{label}</button>;
   if (as === "item") return <button type="button" className="menu-item" onClick={onClick}><span className="icon">{icon}</span><span>{label}</span><ChevronIcon /></button>;
   if (as === "button") return <button type="button" className="btn" onClick={onClick}>{icon}{label}</button>;
+  if (as === "small") return <button type="button" className="btn small" onClick={onClick}>{label}</button>;
+  if (as === "none") return null;
   return <Tile primary={primary} icon={icon} label={label} onClick={onClick} />;
 }
 
@@ -128,22 +133,29 @@ export function RequestPackageAction({ as = "tile", startOpen = false }: { as?: 
 // Admin: Firma
 // ---------------------------------------------------------------------------
 
-const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240];
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240, 360, 480];
 
 /** US-07: Arbeit buchen. Zeigt vorher, wie viel danach übrig bleibt (US-08). */
-export function BookWorkAction({ companyId, balanceMinutes, as = "tile" }: { companyId: string; balanceMinutes: number; as?: As }) {
+export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label = "Arbeit buchen", request }: {
+  companyId: string;
+  balanceMinutes: number;
+  as?: As;
+  label?: string;
+  /** US-13: Buchung zu einer Arbeitsanfrage, Felder sind vorausgefüllt */
+  request?: { id: string; description: string; estimatedMinutes: number; wantedDate: string };
+}) {
   const [open, setOpen] = useState(false);
-  const [minutes, setMinutes] = useState<number | null>(60);
-  const [description, setDescription] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [minutes, setMinutes] = useState<number | null>(request?.estimatedMinutes ?? 60);
+  const [description, setDescription] = useState(request?.description ?? "");
+  const [date, setDate] = useState(() => (request && request.wantedDate <= localDate() ? request.wantedDate : localDate()));
   const a = useAction(() => { setOpen(false); setDescription(""); });
   const after = balanceMinutes - (minutes ?? 0);
   const tooMuch = minutes !== null && after < 0;
   return (
     <>
-      <Trigger as={as} primary icon={<ClockIcon />} label="Arbeit buchen" onClick={() => setOpen(true)} />
-      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle="Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst.">
-        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes }); }}>
+      <Trigger as={as} primary icon={<ClockIcon />} label={label} onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle={request ? "Aus der Anfrage des Kunden übernommen. Tragen Sie die tatsächliche Dauer ein. Danach ist die Anfrage erledigt." : "Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst."}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes, ...(request ? { workRequestId: request.id } : {}) }); }}>
           <label className="field"><span>Was wurde gemacht?</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Drucker eingerichtet" required maxLength={500} />
           </label>
@@ -344,6 +356,78 @@ export function LogoutAction() {
       <Sheet open={open} onClose={() => setOpen(false)} title="Wirklich abmelden?" subtitle="Beim nächsten Mal melden Sie sich wieder mit E-Mail und Passwort an.">
         <button type="button" className="btn block danger" onClick={async () => { await postJson("/api/auth/sign-out"); router.replace("/login"); router.refresh(); }}>Ja, abmelden</button>
         <button type="button" className="btn block quiet" onClick={() => setOpen(false)}>Angemeldet bleiben</button>
+      </Sheet>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// US-13: Arbeit anfragen (Kunde) und ablehnen (Admin)
+// ---------------------------------------------------------------------------
+
+/** Kunde fragt Arbeit an: was, wann, ungefähr wie lange. Gebucht wird später die echte Dauer. */
+export function WorkRequestAction({ balanceMinutes, as = "link" }: { balanceMinutes: number; as?: As }) {
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [description, setDescription] = useState("");
+  const [day, setDay] = useState<"today" | "tomorrow" | "other">("today");
+  const [other, setOther] = useState(() => localDate(2));
+  const [minutes, setMinutes] = useState<number | null>(60);
+  const a = useAction(() => { setSent(true); setDescription(""); });
+  const close = () => { setOpen(false); setSent(false); a.setError(null); };
+  const wantedDate = day === "today" ? localDate() : day === "tomorrow" ? localDate(1) : other;
+  const after = balanceMinutes - (minutes ?? 0);
+  return (
+    <>
+      <Trigger as={as} primary icon={<ClockIcon />} label="Arbeit anfragen" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={close} title="Arbeit anfragen" subtitle="Ihr Dienstleister sieht die Anfrage sofort. Abgebucht wird erst nach der Arbeit, mit der tatsächlichen Dauer.">
+        {sent ? (
+          <>
+            <div className="hint"><p><strong>Anfrage gesendet</strong>Sie sehen sie auf Ihrer Übersicht unter „Unterwegs“, bis die Arbeit erledigt ist.</p></div>
+            <button className="btn block" onClick={close}>Fertig</button>
+          </>
+        ) : (
+          <form className="form" onSubmit={(e) => { e.preventDefault(); a.run("/api/me/work-requests", { description, wantedDate, estimatedMinutes: minutes }); }}>
+            <label className="field"><span>Was soll gemacht werden?</span>
+              <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Neuen Laptop einrichten" required maxLength={500} />
+            </label>
+            <div className="field"><span>Wann?</span>
+              <div className="chips" role="group">
+                {([["today", "Heute"], ["tomorrow", "Morgen"], ["other", "Anderer Tag"]] as const).map(([k, l]) => (
+                  <button key={k} type="button" className="chip" aria-pressed={day === k} onClick={() => setDay(k)}>{l}</button>
+                ))}
+              </div>
+              {day === "other" && <input type="date" value={other} min={localDate()} onChange={(e) => setOther(e.target.value)} required />}
+            </div>
+            <div className="field"><span>Wie lange ungefähr?</span>
+              <Chips options={DURATIONS} value={minutes} onChange={setMinutes} format={fmt} />
+            </div>
+            <div className={`preview${after < 0 ? " bad" : ""}`}>
+              <span>Guthaben danach, geschätzt</span><b>{after < 0 ? "reicht nicht" : fmt(after)}</b>
+            </div>
+            {after < 0 && <p className="msg error">Ihr Guthaben reicht dafür voraussichtlich nicht. Sie können trotzdem anfragen, gebucht werden kann aber nur bezahlte Zeit. Am besten vorher Stunden nachkaufen.</p>}
+            <button className="btn block" disabled={!minutes || !description.trim() || a.busy}>Anfrage senden</button>
+            <ErrorText text={a.error} />
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+export function DeclineWorkRequestAction({ id, description }: { id: string; description: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const a = useAction(() => setOpen(false));
+  return (
+    <>
+      <button className="btn small quiet" onClick={() => setOpen(true)}>Ablehnen</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Anfrage ablehnen" subtitle={`„${description}“. Der Kunde sieht die Anfrage als abgelehnt, mit Ihrem Grund.`}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/work-requests/${id}/decline`, { reason }); }}>
+          <label className="field"><span>Grund</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. Termin erst nächste Woche möglich" required /></label>
+          <button className="btn block danger" disabled={!reason.trim() || a.busy}>Ablehnen</button>
+          <ErrorText text={a.error} />
+        </form>
       </Sheet>
     </>
   );

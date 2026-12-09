@@ -17,14 +17,15 @@ src/
     bookings/               allocate.ts (reine Aufteilungsfunktion), service.ts
     packages/               Anfragen, Bestätigen, Ablehnen, Bezahlt
     companies/              Kunden anlegen, Einladung, Übersicht mit Guthaben
+    work-requests/          Arbeitsanfragen der Kunden (US-13)
     notifications/          E-Mails über Brevo, lokal in der Konsole
   db/
     schema.ts               Drizzle-Schema mit allen CHECK-Constraints
-    migrations/             SQL-Migrationen, 0001 enthält den Trigger
+    migrations/             SQL-Migrationen, 0001 enthält den Trigger, 0002 die Arbeitsanfragen
     seed.ts                 erster Admin, mit --demo die Muster GmbH
 tests/
   unit/                     Aufteilung auf Pakete, Passwort-Hashing
-  integration/              Buchen, Stornieren, Statuswechsel, Guthaben je Firma gegen PostgreSQL
+  integration/              Buchen, Stornieren, Statuswechsel, Guthaben je Firma, Arbeitsanfragen gegen PostgreSQL
 ```
 
 Die Regel aus ADR-001 gilt im Code: Seiten und API-Routen enthalten keine Geschäftslogik. Sie rufen eine Service-Funktion auf, und jede Service-Funktion prüft als Erstes mit `requireAdmin` oder `requireCustomer`, wer handelt. Die Firma eines Kunden kommt dabei immer aus der Session.
@@ -43,6 +44,7 @@ Die Regel aus ADR-001 gilt im Code: Seiten und API-Routen enthalten keine Gesch�
 | US-08 Nicht überbuchen | Zeilensperre plus CHECK, ganze Buchung wird abgelehnt | `modules/bookings/service.ts` |
 | US-12 Passwort vergessen | Link 1 h, gleiche Antwort für unbekannte E-Mails, alle Sessions beendet | `app/passwort-vergessen`, `modules/auth/auth.ts` |
 | US-09, US-10, US-11 | Warnung unter 2 h, Stornieren mit Grund, CSV-Export | schon mit umgesetzt, weil das Datenmodell sie direkt hergibt |
+| US-13 Arbeit anfragen | neue Tabelle `work_request`; die Buchung erledigt die Anfrage in derselben Transaktion, nur einmal und nur für dieselbe Firma (bedingtes Update plus Fremdschlüssel `booking_id, company_id`) | `modules/work-requests/service.ts`, Migration 0002 |
 
 ## Die wichtigste Stelle: Buchen ohne Überbuchen
 

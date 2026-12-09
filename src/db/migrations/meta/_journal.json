@@ -15,6 +15,13 @@
       "when": 1796835288659,
       "tag": "0001_rate_lock_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796842356528,
+      "tag": "0002_work_request",
+      "breakpoints": true
     }
   ]
 }

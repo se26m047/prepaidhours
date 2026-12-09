@@ -126,6 +126,51 @@ export const bookingAllocation = pgTable(
   ],
 );
 
+export const WORK_REQUEST_STATUS = ["open", "done", "declined"] as const;
+export type WorkRequestStatus = (typeof WORK_REQUEST_STATUS)[number];
+
+/**
+ * US-13: Der Kunde fragt Arbeit an (was, wann, ungefähr wie lange). Gebucht wird weiterhin
+ * nur vom Admin, mit der tatsächlichen Dauer. Erledigt = genau eine Buchung derselben Firma.
+ */
+export const workRequest = pgTable(
+  "work_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    description: text("description").notNull(),
+    wantedDate: date("wanted_date", { mode: "string" }).notNull(),
+    estimatedMinutes: integer("estimated_minutes").notNull(),
+    status: text("status").$type<WorkRequestStatus>().notNull().default("open"),
+    bookingId: uuid("booking_id"),
+    declineReason: text("decline_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("work_request_status_created_idx").on(t.status, t.createdAt),
+    index("work_request_company_status_idx").on(t.companyId, t.status),
+    // Eine Buchung erledigt höchstens eine Anfrage, und nur eine Buchung derselben Firma
+    uniqueIndex("work_request_booking_uq").on(t.bookingId),
+    foreignKey({
+      name: "work_request_booking_fk",
+      columns: [t.bookingId, t.companyId],
+      foreignColumns: [booking.id, booking.companyId],
+    }),
+    check("work_request_status_ck", sql`${t.status} in ('open', 'done', 'declined')`),
+    check("work_request_estimate_ck", sql`${t.estimatedMinutes} > 0 and ${t.estimatedMinutes} % 15 = 0`),
+    check("work_request_description_ck", sql`length(trim(${t.description})) > 0`),
+    check("work_request_done_ck", sql`(${t.status} = 'done') = (${t.bookingId} is not null)`),
+    check("work_request_declined_ck", sql`(${t.status} = 'declined') = (${t.declineReason} is not null)`),
+    check("work_request_closed_ck", sql`(${t.status} = 'open') = (${t.closedAt} is null)`),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // Tabellen von Better Auth (ADR-004). Feldnamen so, wie Better Auth sie erwartet.
 // ---------------------------------------------------------------------------

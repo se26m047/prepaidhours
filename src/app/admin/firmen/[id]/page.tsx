@@ -4,10 +4,11 @@ import { pageActor } from "@/modules/auth/session";
 import { getCompany } from "@/modules/companies/service";
 import { listBookings } from "@/modules/bookings/service";
 import { listPackages } from "@/modules/packages/service";
+import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { AppError } from "@/lib/errors";
 import { formatDate, formatMinutes } from "@/lib/time";
-import { BookWorkAction, CancelBookingAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
-import { BalanceCard, Band, PackageCard, packageSubtitle, PaidList, purchasedOfActive, splitPackages } from "../../../_components/blocks";
+import { BookWorkAction, CancelBookingAction, DeclineWorkRequestAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
+import { BalanceCard, Band, PackageCard, packageSubtitle, PaidList, purchasedOfActive, splitPackages, WorkRequestCard } from "../../../_components/blocks";
 
 export default async function CompanyDetail({ params }: { params: Promise<{ id: string }> }) {
   const actor = await pageActor("admin");
@@ -16,7 +17,7 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
     if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
     throw err;
   });
-  const [packages, bookings] = await Promise.all([listPackages(id), listBookings(id)]);
+  const [packages, bookings, jobs] = await Promise.all([listPackages(id), listBookings(id), listOpenWorkRequests(actor, id)]);
   const { active, past } = splitPackages(packages);
   const open = active.filter((p) => p.status !== "paid");
   const paid = active.filter((p) => p.status === "paid");
@@ -43,7 +44,16 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
         </>}
       />
 
-      {open.length > 0 && <h2 className="section-title">Zu erledigen</h2>}
+      {open.length + jobs.length > 0 && <h2 className="section-title">Zu erledigen</h2>}
+      {jobs.map((r) => (
+        <WorkRequestCard key={r.id} r={{ ...r, status: "open", declineReason: null }} foot={<>
+          <span className="foot-label">Arbeitsanfrage</span>
+          <div className="foot-actions">
+            <DeclineWorkRequestAction id={r.id} description={r.description} />
+            <BookWorkAction as="small" label="Erledigt, buchen" companyId={id} balanceMinutes={company.balanceMinutes} request={r} />
+          </div>
+        </>} />
+      ))}
       {open.map((p) => (
         <PackageCard key={p.id} p={p} audience="admin" foot={<>
           <span className="foot-label">{p.status === "requested" ? "Neue Anfrage" : "Wartet auf Zahlung"}</span>

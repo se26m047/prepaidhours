@@ -3,19 +3,21 @@ import { pageActor } from "@/modules/auth/session";
 import { getMyCompany } from "@/modules/companies/service";
 import { listMyBookings } from "@/modules/bookings/service";
 import { listMyPackages } from "@/modules/packages/service";
+import { listMyWorkRequests } from "@/modules/work-requests/service";
 import { formatDate, formatMinutes } from "@/lib/time";
-import { MoreMenu, RequestPackageAction } from "../_components/actions";
-import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, splitPackages, Strip, usedMinutes } from "../_components/blocks";
+import { MoreMenu, RequestPackageAction, WorkRequestAction } from "../_components/actions";
+import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, splitPackages, Strip, usedMinutes, WorkRequestCard } from "../_components/blocks";
 import { ChevronIcon, DownloadIcon, ListIcon } from "../_components/icons";
 
 // US-02 Guthaben, US-03 letzte Arbeiten, US-04 nachkaufen: alles auf einer Seite
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ nachkaufen?: string }> }) {
   const { nachkaufen } = await searchParams;
   const actor = await pageActor("customer");
-  const [company, packages, bookings] = await Promise.all([getMyCompany(actor), listMyPackages(actor), listMyBookings(actor)]);
+  const [company, packages, bookings, requests] = await Promise.all([getMyCompany(actor), listMyPackages(actor), listMyBookings(actor), listMyWorkRequests(actor)]);
   const { active } = splitPackages(packages);
   const pending = active.filter((p) => p.status !== "paid");
   const paid = active.filter((p) => p.status === "paid");
+  const openRequests = requests.filter((r) => r.status === "open");
   return (
     <>
       <Band kicker={company.name} title="Übersicht" sub="Ihr Stundenkonto für IT-Arbeiten" />
@@ -26,23 +28,27 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         purchased={purchasedOfActive(packages)}
         audience="kunde"
         foot={<>
-          <RequestPackageAction as="link" startOpen={nachkaufen === "1"} />
+          <WorkRequestAction as="link" balanceMinutes={company.balanceMinutes} />
           <MoreMenu title="Mehr">
+            <RequestPackageAction as="item" />
             <Link href="/verlauf" className="menu-item"><span className="icon"><ListIcon /></span><span>Alle Arbeiten</span><ChevronIcon /></Link>
             <a href="/api/me/bookings.csv" className="menu-item"><span className="icon"><DownloadIcon /></span><span>Als Excel herunterladen (CSV)</span><ChevronIcon /></a>
           </MoreMenu>
         </>}
       />
 
+      {nachkaufen === "1" && <RequestPackageAction as="none" startOpen />}
+
       <Strip items={[
         { label: "Verbraucht", value: formatMinutes(usedMinutes(packages)), note: "seit Beginn" },
         { label: "Arbeiten", value: String(bookings.total), note: "erledigt" },
-        { label: "Unterwegs", value: String(pending.length), note: pending.length ? "Anfrage läuft" : "nichts offen", tone: pending.length ? "warn" : "ok" },
+        { label: "Unterwegs", value: String(pending.length + openRequests.length), note: pending.length + openRequests.length ? "Anfrage läuft" : "nichts offen", tone: pending.length + openRequests.length ? "warn" : "ok" },
       ]} />
 
-      {pending.length > 0 && (
+      {(pending.length > 0 || requests.length > 0) && (
         <>
           <h2 className="section-title">Unterwegs</h2>
+          {requests.map((r) => <WorkRequestCard key={r.id} r={r} />)}
           {pending.map((p) => <PackageCard key={p.id} p={p} audience="kunde" foot={<PackageSteps status={p.status} />} />)}
         </>
       )}

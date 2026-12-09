@@ -33,3 +33,12 @@ export function sendPasswordLink(to: string, url: string, isInvite: boolean) {
         },
   );
 }
+
+export function notifyWorkRequested(companyName: string, description: string, wantedDate: string, estimatedMinutes: number) {
+  const [y, m, d] = wantedDate.split("-");
+  return sendMailSafely({
+    to: env.MAIL_ADMIN_TO,
+    subject: `Arbeitsanfrage von ${companyName}`,
+    text: `${companyName} bittet um: ${description}\nGewünscht am ${d}.${m}.${y}, geschätzt ${formatMinutes(estimatedMinutes)}.\nDie Anfrage steht im Portal unter „Heute“.`,
+  });
+}

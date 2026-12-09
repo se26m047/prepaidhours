@@ -134,6 +134,7 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 | Caddy für HTTPS | Phase-2-Architektur | Cloudflare Tunnel | ADR-005 |
 | Guthaben in Firmenlisten | Unterabfrage mit Drizzle-Spalten | Tabellennamen ausdrücklich, eigener Test | ergab immer 0:00 h, siehe oben |
 | Bedienung | Formulare direkt auf der Seite | ein nächster Schritt pro Ansicht, Aktionen in einem Panel, Dauer zum Antippen | im Test auf dem iPad war die erste Version ohne Erklärung nicht bedienbar |
+| Arbeitsanfrage (US-13) | keine, die Anforderung fehlte | neue Tabelle, Erledigen nur zusammen mit der Buchung | beim Test auf dem iPad fiel auf, dass Kunden keine Arbeit anfordern konnten; die Entscheidung dafür war unsere, die Umsetzung und 7 Tests hat die AI geschrieben, die Tests haben wir mit einer absichtlich kaputten Bedingung geprüft |
 
 ## Fazit Phase 3
 
