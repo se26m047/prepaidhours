@@ -245,3 +245,4 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 .how li { counter-increment: how; display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; }
 .how li::before { content: counter(how); grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 0.85rem; }
 .how b { color: var(--ink); font-weight: 600; }
+.strip.lift { margin-top: -88px; }
