@@ -4,49 +4,65 @@ import { getMyCompany } from "@/modules/companies/service";
 import { listMyBookings } from "@/modules/bookings/service";
 import { listMyPackages } from "@/modules/packages/service";
 import { formatDate, formatMinutes } from "@/lib/time";
-import { STATUS_LABEL } from "@/modules/packages/labels";
+import { RequestPackageAction } from "../_components/actions";
+import { BalanceCard, PackageSteps, packageSubtitle, purchasedOfActive } from "../_components/blocks";
+import { DownloadIcon, ListIcon } from "../_components/icons";
 
-// US-02 Guthaben, US-03 letzte Buchungen
+// US-02 Guthaben, US-03 letzte Arbeiten, US-04 nachkaufen: alles auf einer Seite
 export default async function Dashboard() {
   const actor = await pageActor("customer");
   const [company, packages, bookings] = await Promise.all([getMyCompany(actor), listMyPackages(actor), listMyBookings(actor)]);
-  const waiting = packages.filter((p) => p.status === "requested" || p.status === "open");
+  const pending = packages.filter((p) => p.status === "requested" || p.status === "open");
   return (
     <>
-      <h1>{company.name}</h1>
-      <div className="card">
-        <p className="muted">Restguthaben</p>
-        <p className="balance">{formatMinutes(company.balanceMinutes)}</p>
+      <div className="hello">
+        <h1>{company.name}</h1>
+        <p>Ihr Stundenkonto beim IT-Dienstleister.</p>
       </div>
 
-      {waiting.length > 0 && (
-        <>
-          <h2>Wartende Pakete</h2>
-          <ul className="list">
-            {waiting.map((p) => (
-              <li key={p.id}>
-                <span className="num">{formatMinutes(p.totalMinutes)}</span>
-                <span className="pill warn">{STATUS_LABEL[p.status]}</span>
-              </li>
+      <BalanceCard balance={company.balanceMinutes} purchased={purchasedOfActive(packages)} audience="kunde" />
+
+      <div className="tiles">
+        <RequestPackageAction />
+        <Link href="/verlauf" className="tile"><span className="icon"><ListIcon /></span>Alle Arbeiten</Link>
+        <a href="/api/me/bookings.csv" className="tile"><span className="icon"><DownloadIcon /></span>Als Excel (CSV)</a>
+      </div>
+
+      {pending.length > 0 && (
+        <section className="card">
+          <h2>Unterwegs</h2>
+          <div className="rows">
+            {pending.map((p) => (
+              <div className="row" key={p.id}>
+                <div className="row-main">
+                  <div className="row-title">Paket {formatMinutes(p.totalMinutes)}</div>
+                  <div className="row-sub">{packageSubtitle(p, "kunde")}</div>
+                </div>
+                <PackageSteps status={p.status} />
+              </div>
             ))}
-          </ul>
-        </>
+          </div>
+        </section>
       )}
 
-      <h2>Letzte Buchungen</h2>
-      {bookings.rows.length === 0 ? (
-        <p className="muted">Noch keine Buchungen.</p>
-      ) : (
-        <ul className="list">
-          {bookings.rows.slice(0, 5).map((b) => (
-            <li key={b.id}>
-              <span>{formatDate(b.workDate)} · {b.description}</span>
-              <span className="num">{b.cancelledAt ? <span className="pill off">storniert</span> : formatMinutes(b.durationMinutes)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p><Link href="/verlauf">Ganzen Verlauf ansehen</Link></p>
+      <section className="card">
+        <h2>Zuletzt erledigt</h2>
+        {bookings.rows.length === 0 ? (
+          <div className="empty"><strong>Noch keine Arbeiten</strong>Sobald Ihr Dienstleister etwas für Sie erledigt, sehen Sie es hier.</div>
+        ) : (
+          <div className="rows">
+            {bookings.rows.slice(0, 5).map((b) => (
+              <div className="row" key={b.id}>
+                <div className="row-main">
+                  <div className="row-title">{b.description}</div>
+                  <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
+                </div>
+                <span className={`amount${b.cancelledAt ? " struck" : ""}`}>{formatMinutes(b.durationMinutes)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }

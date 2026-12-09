@@ -1,12 +1,13 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { pageActor } from "@/modules/auth/session";
 import { getCompany } from "@/modules/companies/service";
 import { listBookings } from "@/modules/bookings/service";
 import { listPackages } from "@/modules/packages/service";
 import { AppError } from "@/lib/errors";
-import { formatCents, formatDate, formatMinutes } from "@/lib/time";
-import { STATUS_LABEL } from "@/modules/packages/labels";
-import { ActionButton, BookingForm, ConfirmPackageForm, CreatePackageForm, ReasonForm } from "../../../_components/forms";
+import { formatDate, formatMinutes } from "@/lib/time";
+import { BookWorkAction, CancelBookingAction, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
+import { BalanceCard, PackageSteps, packageSubtitle, purchasedOfActive } from "../../../_components/blocks";
 
 export default async function CompanyDetail({ params }: { params: Promise<{ id: string }> }) {
   const actor = await pageActor("admin");
@@ -16,67 +17,62 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
     throw err;
   });
   const [packages, bookings] = await Promise.all([listPackages(id), listBookings(id)]);
+  const contact = company.contacts[0];
   return (
     <>
-      <h1>{company.name}</h1>
-      <div className="card">
-        <p className="muted">Restguthaben</p>
-        <p className="balance">{formatMinutes(company.balanceMinutes)}</p>
+      <div className="hello">
+        <p className="crumb"><Link href="/admin/firmen">← Kunden</Link></p>
+        <h1>{company.name}</h1>
+        {contact && <p>{contact.name} · {contact.email}</p>}
       </div>
 
-      <h2>Arbeit buchen</h2>
-      <BookingForm companyId={id} />
+      <BalanceCard balance={company.balanceMinutes} purchased={purchasedOfActive(packages)} audience="admin" />
 
-      <h2>Pakete</h2>
-      <ul className="list">
-        {packages.map((p) => (
-          <li key={p.id}>
-            <span>
-              <span className="num">{formatMinutes(p.totalMinutes)}</span>{" "}
-              <span className={p.status === "paid" ? "pill" : p.status === "rejected" ? "pill off" : "pill warn"}>{STATUS_LABEL[p.status]}</span>{" "}
-              {p.hourlyRateCents && <span className="muted">{formatCents(p.hourlyRateCents)}/h</span>}
-              {p.status === "paid" && <span className="muted"> · Rest {formatMinutes(p.remainingMinutes)}</span>}
-              {p.rejectReason && <span className="muted"> · {p.rejectReason}</span>}
-            </span>
-            {p.status === "requested" && (
-              <>
-                <ConfirmPackageForm packageId={p.id} />
-                <ReasonForm url={`/api/admin/packages/${p.id}/reject`} label="Ablehnen" />
-              </>
-            )}
-            {p.status === "open" && (
-              <ActionButton url={`/api/admin/packages/${p.id}/mark-paid`} label="Als bezahlt markieren" success="Bezahlt." />
-            )}
-          </li>
-        ))}
-      </ul>
-      <div style={{ marginTop: 12 }}>
-        <CreatePackageForm companyId={id} />
+      <div className="tiles">
+        <BookWorkAction companyId={id} balanceMinutes={company.balanceMinutes} />
+        <NewPackageAction companyId={id} />
+        {contact && <ResendInviteAction userId={contact.id} email={contact.email} />}
       </div>
 
-      <h2>Buchungen</h2>
-      <ul className="list">
-        {bookings.rows.map((b) => (
-          <li key={b.id}>
-            <span>
-              {formatDate(b.workDate)} · {b.description}
-              {b.cancelledAt && <span className="muted"> (storniert: {b.cancelReason})</span>}
-            </span>
-            <span className="num">{formatMinutes(b.durationMinutes)}</span>
-            {!b.cancelledAt && <ReasonForm url={`/api/admin/bookings/${b.id}/cancel`} label="Stornieren" />}
-          </li>
-        ))}
-      </ul>
+      <section className="card">
+        <h2>Pakete</h2>
+        {packages.length === 0 ? (
+          <div className="empty"><strong>Noch keine Pakete</strong>Ohne bezahltes Paket kann nichts gebucht werden. Legen Sie ein Paket an oder warten Sie auf die Anfrage des Kunden.</div>
+        ) : (
+          <div className="rows">
+            {packages.map((p) => (
+              <div className="row" key={p.id}>
+                <div className="row-main">
+                  <div className="row-title">Paket {formatMinutes(p.totalMinutes)}</div>
+                  <div className="row-sub">{packageSubtitle(p, "admin")}</div>
+                  <PackageSteps status={p.status} />
+                </div>
+                <PackageNextStep id={p.id} status={p.status} totalMinutes={p.totalMinutes} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-      <h2>Kontakte</h2>
-      <ul className="list">
-        {company.contacts.map((c) => (
-          <li key={c.id}>
-            <span>{c.name} <span className="muted">{c.email}</span></span>
-            <ActionButton url={`/api/admin/users/${c.id}/resend-invite`} label="Einladung erneut senden" success="Einladung verschickt." />
-          </li>
-        ))}
-      </ul>
+      <section className="card">
+        <h2>Gebuchte Arbeiten</h2>
+        {bookings.rows.length === 0 ? (
+          <div className="empty"><strong>Noch nichts gebucht</strong>Mit „Arbeit buchen“ ziehen Sie erledigte Arbeit vom Guthaben ab. Der Kunde sieht sie sofort.</div>
+        ) : (
+          <div className="rows">
+            {bookings.rows.map((b) => (
+              <div className="row" key={b.id}>
+                <div className="row-main">
+                  <div className="row-title">{b.description}</div>
+                  <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
+                </div>
+                <span className={`amount${b.cancelledAt ? " struck" : ""}`}>{formatMinutes(b.durationMinutes)}</span>
+                {!b.cancelledAt && <CancelBookingAction id={b.id} label={`${b.description}, ${formatMinutes(b.durationMinutes)}`} />}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   );
 }

@@ -1,12 +1,14 @@
 import { pageActor } from "@/modules/auth/session";
+import { getMyCompany } from "@/modules/companies/service";
 import { Header } from "../_components/header";
 
 export default async function CustomerLayout({ children }: { children: React.ReactNode }) {
-  await pageActor("customer");
+  const actor = await pageActor("customer");
+  const company = await getMyCompany(actor);
   return (
     <>
-      <Header links={[{ href: "/", label: "Übersicht" }, { href: "/verlauf", label: "Verlauf" }, { href: "/paket-anfragen", label: "Paket anfragen" }]} />
-      <main className="wrap">{children}</main>
+      <Header links={[{ href: "/", label: "Übersicht" }, { href: "/verlauf", label: "Verlauf" }]} who={company.name} />
+      <main className="page">{children}</main>
     </>
   );
 }

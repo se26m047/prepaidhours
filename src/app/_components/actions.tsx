@@ -1,0 +1,277 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { postJson } from "./post";
+import { Sheet } from "./sheet";
+import { BoxIcon, ClockIcon, MailIcon, PlusIcon, UserPlusIcon } from "./icons";
+
+// ---------------------------------------------------------------------------
+// Gemeinsame Bausteine
+// ---------------------------------------------------------------------------
+
+function fmt(minutes: number) {
+  const h = Math.floor(Math.abs(minutes) / 60);
+  const m = Math.abs(minutes) % 60;
+  return `${minutes < 0 ? "-" : ""}${h}:${String(m).padStart(2, "0")} h`;
+}
+
+/** Schickt JSON an die API, zeigt Fehler, lädt die Seite nach Erfolg neu. */
+function useAction(onDone: () => void) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function run(url: string, body: unknown = {}) {
+    setBusy(true);
+    setError(null);
+    const res = await postJson(url, body);
+    setBusy(false);
+    if (!res.ok) return setError(res.message);
+    onDone();
+    router.refresh();
+  }
+  return { busy, error, run, setError };
+}
+
+function Tile({ icon, label, onClick, primary }: { icon: React.ReactNode; label: string; onClick: () => void; primary?: boolean }) {
+  return (
+    <button type="button" className={`tile${primary ? " primary" : ""}`} onClick={onClick}>
+      <span className="icon">{icon}</span>
+      {label}
+    </button>
+  );
+}
+
+function Chips({ options, value, onChange, format }: { options: number[]; value: number | null; onChange: (v: number) => void; format: (v: number) => string }) {
+  return (
+    <div className="chips" role="group">
+      {options.map((o) => (
+        <button key={o} type="button" className="chip" aria-pressed={value === o} onClick={() => onChange(o)}>
+          {format(o)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const ErrorText = ({ text }: { text: string | null }) => (text ? <p className="msg error" role="alert">{text}</p> : null);
+
+// ---------------------------------------------------------------------------
+// Kunde
+// ---------------------------------------------------------------------------
+
+/** US-04: Paket anfragen, mit fertigen Größen zum Antippen */
+export function RequestPackageAction({ asTile = true }: { asTile?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [hours, setHours] = useState<number | null>(10);
+  const [sent, setSent] = useState(false);
+  const a = useAction(() => setSent(true));
+  const close = () => { setOpen(false); setSent(false); a.setError(null); };
+  return (
+    <>
+      {asTile
+        ? <Tile primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
+        : <button className="btn block" onClick={() => setOpen(true)}>Stunden nachkaufen</button>}
+      <Sheet open={open} onClose={close} title="Stunden nachkaufen" subtitle="Wählen Sie ein Paket. Sie bekommen eine Rechnung, und sobald sie bezahlt ist, steht das Guthaben bereit.">
+        {sent ? (
+          <>
+            <div className="hint"><p><strong>Anfrage gesendet</strong>Sie bekommen die Rechnung per E-Mail. Das Paket erscheint auf Ihrer Übersicht.</p></div>
+            <button className="btn block" onClick={close}>Fertig</button>
+          </>
+        ) : (
+          <>
+            <Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} />
+            <button className="btn block" disabled={!hours || a.busy} onClick={() => a.run("/api/me/packages", { hours })}>
+              {hours} Stunden anfragen
+            </button>
+            <ErrorText text={a.error} />
+          </>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin: Firma
+// ---------------------------------------------------------------------------
+
+const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 240];
+
+/** US-07: Arbeit buchen. Zeigt vorher, wie viel danach übrig bleibt (US-08). */
+export function BookWorkAction({ companyId, balanceMinutes }: { companyId: string; balanceMinutes: number }) {
+  const [open, setOpen] = useState(false);
+  const [minutes, setMinutes] = useState<number | null>(60);
+  const [description, setDescription] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const a = useAction(() => { setOpen(false); setDescription(""); });
+  const after = balanceMinutes - (minutes ?? 0);
+  const tooMuch = minutes !== null && after < 0;
+  return (
+    <>
+      <Tile primary icon={<ClockIcon />} label="Arbeit buchen" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle="Die Zeit wird vom ältesten bezahlten Paket abgezogen.">
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes }); }}>
+          <label className="field"><span>Was wurde gemacht?</span>
+            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Drucker eingerichtet" required maxLength={500} />
+          </label>
+          <div className="field"><span>Wie lange?</span>
+            <Chips options={DURATIONS} value={minutes} onChange={setMinutes} format={fmt} />
+          </div>
+          <label className="field"><span>Wann?</span>
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </label>
+          <div className={`preview${tooMuch ? " bad" : ""}`}>
+            <span>Danach übrig</span><b>{tooMuch ? "Guthaben reicht nicht" : fmt(after)}</b>
+          </div>
+          <button className="btn block" disabled={!minutes || !description.trim() || tooMuch || a.busy}>
+            {minutes ? `${fmt(minutes)} buchen` : "Dauer wählen"}
+          </button>
+          <ErrorText text={a.error} />
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+/** US-06: Paket direkt anlegen (z. B. nach Telefonat) */
+export function NewPackageAction({ companyId }: { companyId: string }) {
+  const [open, setOpen] = useState(false);
+  const [hours, setHours] = useState<number | null>(10);
+  const [rate, setRate] = useState("");
+  const a = useAction(() => setOpen(false));
+  const cents = Math.round(Number(rate.replace(",", ".")) * 100);
+  return (
+    <>
+      <Tile icon={<BoxIcon />} label="Paket anlegen" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Paket anlegen" subtitle="Das Paket wartet auf Zahlung, bis Sie den Zahlungseingang bestätigen. Der Stundensatz lässt sich danach nicht mehr ändern.">
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/packages`, { hours, hourlyRateCents: cents }); }}>
+          <div className="field"><span>Stunden</span><Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} /></div>
+          <label className="field"><span>Stundensatz in Euro</span>
+            <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="z. B. 90" required />
+          </label>
+          <button className="btn block" disabled={!hours || !(cents > 0) || a.busy}>Paket anlegen</button>
+          <ErrorText text={a.error} />
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+export function ResendInviteAction({ userId, email }: { userId: string; email: string }) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
+  const a = useAction(() => setDone(true));
+  const close = () => { setOpen(false); setDone(false); };
+  return (
+    <>
+      <Tile icon={<MailIcon />} label="Zugang schicken" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={close} title="Zugang neu schicken" subtitle={`${email} bekommt einen neuen Link, um das Passwort zu setzen. Er gilt 48 Stunden, ältere Links werden ungültig.`}>
+        {done
+          ? <><div className="hint"><p><strong>Verschickt</strong>Die E-Mail ist unterwegs.</p></div><button className="btn block" onClick={close}>Fertig</button></>
+          : <><button className="btn block" disabled={a.busy} onClick={() => a.run(`/api/admin/users/${userId}/resend-invite`)}>Link schicken</button><ErrorText text={a.error} /></>}
+      </Sheet>
+    </>
+  );
+}
+
+/**
+ * Der eine nächste Schritt für ein Paket, je nach Status (FA-04):
+ * angefragt → bestätigen oder ablehnen, wartet auf Zahlung → Zahlung eingegangen.
+ */
+export function PackageNextStep({ id, status, totalMinutes }: { id: string; status: string; totalMinutes: number }) {
+  const [sheet, setSheet] = useState<null | "confirm" | "reject" | "paid">(null);
+  const [rate, setRate] = useState("");
+  const [reason, setReason] = useState("");
+  const a = useAction(() => setSheet(null));
+  const cents = Math.round(Number(rate.replace(",", ".")) * 100);
+  if (status === "requested") {
+    return (
+      <>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="btn small quiet" onClick={() => setSheet("reject")}>Ablehnen</button>
+          <button className="btn small" onClick={() => setSheet("confirm")}>Annehmen</button>
+        </div>
+        <Sheet open={sheet === "confirm"} onClose={() => setSheet(null)} title={`${fmt(totalMinutes)} annehmen`} subtitle="Tragen Sie den Stundensatz der Rechnung ein. Danach wartet das Paket auf die Zahlung.">
+          <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/packages/${id}/confirm`, { hourlyRateCents: cents }); }}>
+            <label className="field"><span>Stundensatz in Euro</span><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="z. B. 90" required /></label>
+            {cents > 0 && <div className="preview"><span>Rechnungsbetrag</span><b>{(cents * totalMinutes / 60 / 100).toLocaleString("de-AT", { style: "currency", currency: "EUR" })}</b></div>}
+            <button className="btn block" disabled={!(cents > 0) || a.busy}>Annehmen</button>
+            <ErrorText text={a.error} />
+          </form>
+        </Sheet>
+        <Sheet open={sheet === "reject"} onClose={() => setSheet(null)} title="Anfrage ablehnen" subtitle="Der Kunde sieht die Anfrage dann als abgelehnt, mit Ihrem Grund.">
+          <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/packages/${id}/reject`, { reason }); }}>
+            <label className="field"><span>Grund</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. doppelt angefragt" required /></label>
+            <button className="btn block danger" disabled={!reason.trim() || a.busy}>Ablehnen</button>
+            <ErrorText text={a.error} />
+          </form>
+        </Sheet>
+      </>
+    );
+  }
+  if (status === "open") {
+    return (
+      <>
+        <button className="btn small" onClick={() => setSheet("paid")}>Zahlung eingegangen</button>
+        <Sheet open={sheet === "paid"} onClose={() => setSheet(null)} title="Zahlung eingegangen?" subtitle={`Das Guthaben des Kunden steigt sofort um ${fmt(totalMinutes)}.`}>
+          <button className="btn block" disabled={a.busy} onClick={() => a.run(`/api/admin/packages/${id}/mark-paid`)}>Ja, Zahlung ist da</button>
+          <ErrorText text={a.error} />
+        </Sheet>
+      </>
+    );
+  }
+  return null;
+}
+
+/** US-10: Buchung stornieren, mit Grund */
+export function CancelBookingAction({ id, label }: { id: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const a = useAction(() => setOpen(false));
+  return (
+    <>
+      <button className="btn small quiet" onClick={() => setOpen(true)}>Stornieren</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Buchung stornieren" subtitle={`${label}. Die Zeit geht zurück auf das Guthaben, die Buchung bleibt als storniert sichtbar.`}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/bookings/${id}/cancel`, { reason }); }}>
+          <label className="field"><span>Grund</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. falsche Firma" required /></label>
+          <button className="btn block danger" disabled={!reason.trim() || a.busy}>Stornieren</button>
+          <ErrorText text={a.error} />
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin: Firmen
+// ---------------------------------------------------------------------------
+
+/** US-05: neuen Kunden anlegen, der eine Einladung bekommt */
+export function NewCustomerAction({ asTile = false }: { asTile?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [f, setF] = useState({ companyName: "", name: "", email: "" });
+  const a = useAction(() => { setDone(f.email); setF({ companyName: "", name: "", email: "" }); });
+  const close = () => { setOpen(false); setDone(null); };
+  return (
+    <>
+      {asTile
+        ? <Tile primary icon={<UserPlusIcon />} label="Neuer Kunde" onClick={() => setOpen(true)} />
+        : <button className="btn" onClick={() => setOpen(true)}><PlusIcon /> Neuer Kunde</button>}
+      <Sheet open={open} onClose={close} title="Neuer Kunde" subtitle="Der Kunde bekommt eine E-Mail mit einem Link, um sein Passwort zu setzen.">
+        {done ? (
+          <><div className="hint"><p><strong>Kunde angelegt</strong>Die Einladung an {done} ist unterwegs. Der Link gilt 48 Stunden.</p></div><button className="btn block" onClick={close}>Fertig</button></>
+        ) : (
+          <form className="form" onSubmit={(e) => { e.preventDefault(); a.run("/api/admin/companies", f); }}>
+            <label className="field"><span>Firma</span><input value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} placeholder="z. B. Muster GmbH" required /></label>
+            <label className="field"><span>Ansprechperson</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vor- und Nachname" required /></label>
+            <label className="field"><span>E-Mail</span><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></label>
+            <button className="btn block" disabled={a.busy}>Anlegen und einladen</button>
+            <ErrorText text={a.error} />
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}

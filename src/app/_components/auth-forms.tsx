@@ -20,11 +20,11 @@ export function LoginForm() {
     router.refresh();
   }
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      <label>E-Mail<input name="email" type="email" autoComplete="email" required /></label>
-      <label>Passwort<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button disabled={busy}>Anmelden</button>
-      {error && <p className="error" role="alert">{error}</p>}
+    <form className="form" onSubmit={onSubmit}>
+      <label className="field"><span>E-Mail</span><input name="email" type="email" autoComplete="email" required /></label>
+      <label className="field"><span>Passwort</span><input name="password" type="password" autoComplete="current-password" required /></label>
+      <button className="btn block" disabled={busy}>Anmelden</button>
+      {error && <p className="msg error" role="alert">{error}</p>}
     </form>
   );
 }
@@ -41,11 +41,11 @@ export function ForgotPasswordForm() {
     // US-12: immer dieselbe Antwort, auch wenn es die E-Mail nicht gibt
     setSent(true);
   }
-  if (sent) return <p className="ok">Wenn es ein Konto mit dieser E-Mail gibt, ist der Link unterwegs. Er gilt 1 Stunde.</p>;
+  if (sent) return <div className="hint"><p><strong>Schauen Sie in Ihr Postfach</strong>Wenn es ein Konto mit dieser E-Mail gibt, ist der Link unterwegs. Er gilt 1 Stunde.</p></div>;
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      <label>E-Mail<input name="email" type="email" required /></label>
-      <button>Link schicken</button>
+    <form className="form" onSubmit={onSubmit}>
+      <label className="field"><span>E-Mail</span><input name="email" type="email" autoComplete="email" required /></label>
+      <button className="btn block">Link schicken</button>
     </form>
   );
 }
@@ -63,13 +63,13 @@ export function SetPasswordForm() {
     if (!res.ok) return setError("Der Link ist ungültig oder abgelaufen, oder das Passwort ist kürzer als 10 Zeichen.");
     router.replace("/login?neu=1");
   }
-  if (!token) return <p className="error">{error ?? "Der Link ist unvollständig."}</p>;
+  if (!token) return <p className="msg error">{error ?? "Der Link ist unvollständig."}</p>;
   return (
-    <form className="stack" onSubmit={onSubmit}>
-      <label>Neues Passwort (mindestens 10 Zeichen)<input name="password" type="password" minLength={10} autoComplete="new-password" required /></label>
-      <label>Wiederholen<input name="repeat" type="password" minLength={10} autoComplete="new-password" required /></label>
-      <button>Passwort setzen</button>
-      {error && <p className="error" role="alert">{error}</p>}
+    <form className="form" onSubmit={onSubmit}>
+      <label className="field"><span>Neues Passwort (mindestens 10 Zeichen)</span><input name="password" type="password" minLength={10} autoComplete="new-password" required /></label>
+      <label className="field"><span>Wiederholen</span><input name="repeat" type="password" minLength={10} autoComplete="new-password" required /></label>
+      <button className="btn block">Passwort setzen</button>
+      {error && <p className="msg error" role="alert">{error}</p>}
     </form>
   );
 }
@@ -78,7 +78,7 @@ export function LogoutButton() {
   const router = useRouter();
   return (
     <button
-      className="secondary"
+      className="btn small quiet"
       onClick={async () => {
         await postJson("/api/auth/sign-out");
         router.replace("/login");

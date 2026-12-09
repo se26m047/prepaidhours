@@ -114,13 +114,23 @@ export function listMyPackages(actor: Actor | null) {
   return listPackages(requireCustomer(actor));
 }
 
-/** Admin-Eingang: offene Anfragen aller Firmen, älteste zuerst */
-export async function listRequests(actor: Actor | null) {
+/** Admin-Eingang: Pakete aller Firmen in einem Status, älteste zuerst */
+export async function listByStatus(actor: Actor | null, status: "requested" | "open") {
   requireAdmin(actor);
   return db
-    .select({ id: pkg.id, totalMinutes: pkg.totalMinutes, requestedAt: pkg.requestedAt, companyId: company.id, companyName: company.name })
+    .select({
+      id: pkg.id,
+      status: pkg.status,
+      totalMinutes: pkg.totalMinutes,
+      hourlyRateCents: pkg.hourlyRateCents,
+      requestedAt: pkg.requestedAt,
+      companyId: company.id,
+      companyName: company.name,
+    })
     .from(pkg)
     .innerJoin(company, eq(company.id, pkg.companyId))
-    .where(eq(pkg.status, "requested"))
+    .where(eq(pkg.status, status))
     .orderBy(asc(pkg.requestedAt));
 }
+
+export const listRequests = (actor: Actor | null) => listByStatus(actor, "requested");

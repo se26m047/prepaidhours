@@ -5,11 +5,21 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { neu } = await searchParams;
   return (
     <main className="auth">
-      <h1>PrepaidHours</h1>
-      <p className="lede">Anmelden, um Guthaben und Buchungen zu sehen.</p>
-      {neu && <p className="ok">Passwort gesetzt. Bitte jetzt anmelden.</p>}
-      <LoginForm />
-      <p className="muted"><Link href="/passwort-vergessen">Passwort vergessen?</Link></p>
+      <div className="auth-card">
+        <div className="brand"><span className="brand-mark">PH</span>PrepaidHours</div>
+        <div>
+          <h1>Anmelden</h1>
+          <p>Ihr Stundenkonto für IT-Arbeiten: Stunden vorab kaufen, sehen, was erledigt wurde.</p>
+        </div>
+        {neu && <div className="hint"><p><strong>Passwort gesetzt</strong>Bitte melden Sie sich jetzt an.</p></div>}
+        <LoginForm />
+        <ol className="how">
+          <li><b>Stunden kaufen</b>Sie fragen ein Paket an und bezahlen die Rechnung.</li>
+          <li><b>Arbeit wird gebucht</b>Jede erledigte Aufgabe wird vom Guthaben abgezogen.</li>
+          <li><b>Immer im Blick</b>Sie sehen jederzeit, wie viel noch übrig ist.</li>
+        </ol>
+        <p className="auth-foot"><Link href="/passwort-vergessen">Passwort vergessen?</Link></p>
+      </div>
     </main>
   );
 }
