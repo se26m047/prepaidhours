@@ -54,7 +54,7 @@ Wir nehmen **Variante A**. Der Hauptgrund ist, dass B uns mehr Arbeit macht, ohn
 | Formulare | Validierung mit Zod, auf dem Server | Dieselben Regeln (15-Minuten-Schritte, Werte > 0) im Formular und in der API | Nur HTML-Validierung im Browser: kann umgangen werden |
 | E-Mail | Brevo (SMTP / API) | Firma in Frankreich, Server in der EU, Free-Plan mit 300 Mails pro Tag | Resend: gute API, aber US-Firma |
 | Tests | Vitest (Logik), Playwright (Ablauf aus `mvp.md`) | Die Nebenläufigkeitstests laufen gegen eine echte PostgreSQL | Nur manuelle Tests |
-| Betrieb | Docker Compose auf einem Hetzner-Server | Siehe `docs/hosting.md` und [ADR-003](adr/003-hosting-hetzner-docker-compose.md) | Managed PaaS |
+| Betrieb | Docker Compose auf einem Hetzner-Server, Cloudflare davor | Siehe `docs/hosting.md`, [ADR-003](adr/003-hosting-hetzner-docker-compose.md) und [ADR-005](adr/005-cloudflare-vor-dem-server.md) | Managed PaaS, ganz auf Cloudflare (D1) |
 
 ## Architekturdiagramm
 
@@ -85,23 +85,25 @@ flowchart TB
     browser["🌐 Browser<br/>(Handy oder PC)"]
 
     subgraph server["Hetzner Cloud Server (Deutschland)"]
-        caddy["Caddy<br/>Reverse Proxy, HTTPS"]
+        tunnel["cloudflared<br/>Tunnel zu Cloudflare (ADR-005)"]
         app["<b>Next.js-Anwendung</b><br/>TypeScript, Node.js<br/>Seiten + REST-API"]
         db[("PostgreSQL<br/>Firmen, Benutzer, Pakete,<br/>Buchungen, Sessions")]
         backup["Backup-Job<br/>pg_dump, täglich"]
     end
 
+    cf["Cloudflare<br/>DNS, HTTPS, DDoS-Schutz"]
     brevo["📧 Brevo<br/>E-Mail-Versand"]
     storage["Hetzner Storage Box<br/>Backups"]
     uptime["Uptime-Check<br/>(externer Dienst)"]
 
-    browser -- "HTTPS" --> caddy
-    caddy -- "HTTP" --> app
+    browser -- "HTTPS" --> cf
+    cf -- "Tunnel" --> tunnel
+    tunnel -- "HTTP" --> app
     app -- "SQL (Transaktionen)" --> db
     app -- "SMTP / HTTPS" --> brevo
     backup -- "liest" --> db
     backup -- "lädt hoch" --> storage
-    uptime -- "GET /api/health" --> caddy
+    uptime -- "GET /api/health" --> cf
 ```
 
 ### Ebene 3: Komponenten in der Next.js-Anwendung

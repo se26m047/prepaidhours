@@ -42,7 +42,7 @@ Monatliche Kosten für unseren Umfang. Die Preise stammen von den Preisseiten de
 | Datenbank | im selben Server enthalten | Postgres „Basic-256mb": ca. 6 $ + Speicher | Neon Free: 0 $ |
 | IPv4-Adresse | ca. 0,50 € | enthalten | enthalten |
 | Backups | Storage Box BX11: ca. 4 € (oder Hetzner-Backups für +20 % vom Serverpreis, ca. 1,10 €) | enthalten | im Plan enthalten |
-| HTTPS | Caddy + Let's Encrypt: 0 € | enthalten | enthalten |
+| HTTPS | Cloudflare (Free) mit Tunnel: 0 € (ADR-005) | enthalten | enthalten |
 | **Summe ca.** | **7 bis 10 € / Monat** | **ca. 13 bis 15 $ / Monat** | **0 $ im Semester, ab kommerzieller Nutzung ab 20 $** |
 | Domain | ca. 10 bis 15 € / Jahr, bei allen gleich | | |
 
@@ -58,6 +58,8 @@ Wir brauchen nur ein paar Mails pro Woche (neue Kunden, Paketanfragen, später W
 
 ## Entscheidung
 
+> **Nachtrag 9. Dezember 2026 (ADR-005):** Vor den Server kommt Cloudflare mit einem Tunnel. Caddy entfällt, Cloudflare liefert HTTPS, DNS und DDoS-Schutz. App und Datenbank bleiben auf Hetzner.
+
 Wir nehmen **Option 1: Hetzner Cloud mit Docker Compose** und Brevo für E-Mails. Die Begründung steht in [ADR-003](adr/003-hosting-hetzner-docker-compose.md). Kurz:
 
 - Ein echter Dienstleister kann das Portal ohne Umbau weiter nutzen. Es gibt keine Einschränkung wie „nicht kommerziell" (Vercel Hobby) und kein Einschlafen (Render Free).
@@ -68,7 +70,7 @@ Wir nehmen **Option 1: Hetzner Cloud mit Docker Compose** und Brevo für E-Mails
 
 ## Betrieb (Überblick)
 
-- **Server:** Ubuntu LTS, automatische Sicherheitsupdates (`unattended-upgrades`), SSH nur mit Schlüssel, Hetzner-Firewall lässt nur 22, 80 und 443 durch. Port 5432 (PostgreSQL) ist von außen nicht erreichbar.
+- **Server:** Ubuntu LTS, automatische Sicherheitsupdates (`unattended-upgrades`), SSH nur mit Schlüssel, Hetzner-Firewall lässt von außen nur 22 (SSH) durch. HTTP und HTTPS kommen über einen Cloudflare Tunnel (Container `cloudflared`), der die Verbindung von innen aufbaut, siehe ADR-005. Port 5432 (PostgreSQL) ist von außen nicht erreichbar.
 - **Deploy:** GitHub Actions baut bei jedem Merge auf `main` ein Docker-Image und schiebt es in die GitHub Container Registry. Dann verbindet sich die Action per SSH mit dem Server. Dafür gibt es einen eigenen Deploy-Benutzer, dessen Schlüssel nur als GitHub-Secret gespeichert ist. Auf dem Server laufen dann:
   1. `docker compose pull`
   2. `docker compose run --rm migrate`: Migrationen als eigener Schritt. Schlägt eine fehl, bricht das Deployment ab, und die alte Version läuft weiter.
