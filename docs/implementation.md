@@ -8,9 +8,9 @@ Dieses Dokument beschreibt, wie der Prototyp aufgebaut ist, welche Anforderungen
 src/
   app/                      Seiten (lesen) und API-Routen (schreiben)
     (kunde)/                Übersicht, Verlauf, Paket anfragen
-    admin/                  Eingang, Firmen, Firmen-Detail
+    admin/                  Heute (was eine Entscheidung braucht), Kunden, Kunden-Detail
     api/                    REST-Routen, api/auth/[...all] für Better Auth
-    _components/            Formulare, die JSON an die API schicken
+    _components/            Aktionen in Panels (actions, sheet), Guthaben-Karte (blocks), Kopfzeile
   lib/                      Fehler, Zeit- und Geldformat, Konfiguration, API-Hülle
   modules/
     auth/                   Better Auth, Passwort-Hashing, Rollenprüfung (Actor)
@@ -24,7 +24,7 @@ src/
     seed.ts                 erster Admin, mit --demo die Muster GmbH
 tests/
   unit/                     Aufteilung auf Pakete, Passwort-Hashing
-  integration/              Buchen, Stornieren, Statuswechsel gegen PostgreSQL
+  integration/              Buchen, Stornieren, Statuswechsel, Guthaben je Firma gegen PostgreSQL
 ```
 
 Die Regel aus ADR-001 gilt im Code: Seiten und API-Routen enthalten keine Geschäftslogik. Sie rufen eine Service-Funktion auf, und jede Service-Funktion prüft als Erstes mit `requireAdmin` oder `requireCustomer`, wer handelt. Die Firma eines Kunden kommt dabei immer aus der Session.
@@ -80,6 +80,6 @@ Dass die Sperre wirklich gebraucht wird, haben wir geprüft: Ohne `.for("update"
 
 ## Bekannte Grenzen
 
-- Die Seiten sind bewusst schlicht. Es gibt keine Bestätigungsdialoge, zum Beispiel vor „Stornieren“.
+- Jede Aktion, die etwas ändert (buchen, stornieren, ablehnen, Zahlung bestätigen, abmelden), öffnet zuerst ein Panel und wird dort bestätigt. Rückgängig machen gibt es nur für Buchungen (Storno).
 - Paketanfragen schicken die Mail an eine feste Adresse (`MAIL_ADMIN_TO`), nicht an alle Admins.
 - End-to-End-Tests mit Playwright und die Messung von NFA-03 (1000 Buchungen) folgen in Phase 4.

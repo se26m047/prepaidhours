@@ -111,6 +111,8 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 
 **Fehlermeldungen im Probelauf.** Beim Durchspielen des MVP-Ablaufs über die echte API kamen zwei Meldungen mit Rohwerten zurück: „Übrig sind nur noch 0 Minuten“ und „das Paket ist im Status paid“. US-08 verlangt eine verständliche Meldung, wie viel noch übrig ist. Jetzt steht dort „0:00 h“ und „schon bezahlt“.
 
+**Guthaben 0:00 h in den Firmenlisten.** Beim Testen der neuen Oberfläche auf dem iPad zeigte eine Firma mit 25 bezahlten Stunden ein Guthaben von 0:00 h. Die Tests waren grün, weil sie das Guthaben nur über `balanceOf()` prüften, nicht über die Listen. Ursache: Die AI hat das Guthaben als Unterabfrage mit Drizzle-Spalten geschrieben. Bei einer Abfrage über nur eine Tabelle lässt Drizzle die Tabellennamen weg, so wurde daraus `"company_id" = "id"`, und PostgreSQL verglich zwei Spalten derselben Paketzeile. Jetzt nennt die Unterabfrage ihre Tabellen ausdrücklich, und ein neuer Test prüft das Guthaben mit zwei Firmen in allen vier Abfragen. Mit der alten Abfrage schlägt dieser Test fehl.
+
 ## 3. Refactoring
 
 - **Passwort-Hashing an einer Stelle:** Better Auth und das Seed-Skript haben das Hashing zuerst jeweils selbst aufgerufen. Jetzt verwenden beide `hashPassword()` aus `password.ts`. Damit kann der Algorithmus nur an einer Stelle falsch sein.
@@ -130,7 +132,9 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 | Fehlermeldung Überbuchung | Minuten als Zahl | `h:mm` wie im Rest der App | US-08: verständliche Meldung |
 | Middleware für Umleitungen | in der Architektur geplant | Umleitung in den Layouts | gleiche Wirkung, weniger Code, siehe `docs/implementation.md` |
 | Caddy für HTTPS | Phase-2-Architektur | Cloudflare Tunnel | ADR-005 |
+| Guthaben in Firmenlisten | Unterabfrage mit Drizzle-Spalten | Tabellennamen ausdrücklich, eigener Test | ergab immer 0:00 h, siehe oben |
+| Bedienung | Formulare direkt auf der Seite | ein nächster Schritt pro Ansicht, Aktionen in einem Panel, Dauer zum Antippen | im Test auf dem iPad war die erste Version ohne Erklärung nicht bedienbar |
 
 ## Fazit Phase 3
 
-Claude Code hat den größten Teil des Codes geschrieben. Den Unterschied haben die kleinen Schritte und die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
+Claude Code hat den größten Teil des Codes geschrieben. Den Unterschied haben die kleinen Schritte und die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen, das falsche Guthaben in den Listen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
