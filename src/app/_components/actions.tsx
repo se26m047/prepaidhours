@@ -72,10 +72,10 @@ export function RequestPackageAction({ asTile = true }: { asTile?: boolean }) {
       {asTile
         ? <Tile primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
         : <button className="btn block" onClick={() => setOpen(true)}>Stunden nachkaufen</button>}
-      <Sheet open={open} onClose={close} title="Stunden nachkaufen" subtitle="Wählen Sie ein Paket. Sie bekommen eine Rechnung, und sobald sie bezahlt ist, steht das Guthaben bereit.">
+      <Sheet open={open} onClose={close} title="Stunden nachkaufen" subtitle="Wählen Sie, wie viele Stunden Sie möchten. Sie bekommen eine Rechnung, und sobald sie bezahlt ist, steht das Guthaben bereit.">
         {sent ? (
           <>
-            <div className="hint"><p><strong>Anfrage gesendet</strong>Sie bekommen die Rechnung per E-Mail. Das Paket erscheint auf Ihrer Übersicht.</p></div>
+            <div className="hint"><p><strong>Anfrage gesendet</strong>Sie bekommen die Rechnung per E-Mail. Die Anfrage erscheint auf Ihrer Übersicht.</p></div>
             <button className="btn block" onClick={close}>Fertig</button>
           </>
         ) : (
@@ -110,7 +110,7 @@ export function BookWorkAction({ companyId, balanceMinutes }: { companyId: strin
   return (
     <>
       <Tile primary icon={<ClockIcon />} label="Arbeit buchen" onClick={() => setOpen(true)} />
-      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle="Die Zeit wird vom ältesten bezahlten Paket abgezogen.">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle="Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst.">
         <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes }); }}>
           <label className="field"><span>Was wurde gemacht?</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Drucker eingerichtet" required maxLength={500} />
@@ -143,14 +143,14 @@ export function NewPackageAction({ companyId }: { companyId: string }) {
   const cents = Math.round(Number(rate.replace(",", ".")) * 100);
   return (
     <>
-      <Tile icon={<BoxIcon />} label="Paket anlegen" onClick={() => setOpen(true)} />
-      <Sheet open={open} onClose={() => setOpen(false)} title="Paket anlegen" subtitle="Das Paket wartet auf Zahlung, bis Sie den Zahlungseingang bestätigen. Der Stundensatz lässt sich danach nicht mehr ändern.">
+      <Tile icon={<BoxIcon />} label="Stunden anlegen" onClick={() => setOpen(true)} />
+      <Sheet open={open} onClose={() => setOpen(false)} title="Stunden anlegen" subtitle="Zum Beispiel nach einem Telefonat. Die Stunden zählen erst, wenn Sie den Zahlungseingang bestätigen. Der Stundensatz lässt sich danach nicht mehr ändern.">
         <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/packages`, { hours, hourlyRateCents: cents }); }}>
           <div className="field"><span>Stunden</span><Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} /></div>
           <label className="field"><span>Stundensatz in Euro</span>
             <input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="z. B. 90" required />
           </label>
-          <button className="btn block" disabled={!hours || !(cents > 0) || a.busy}>Paket anlegen</button>
+          <button className="btn block" disabled={!hours || !(cents > 0) || a.busy}>Stunden anlegen</button>
           <ErrorText text={a.error} />
         </form>
       </Sheet>
@@ -192,7 +192,7 @@ export function PackageNextStep({ id, status, totalMinutes }: { id: string; stat
           <button className="btn small quiet" onClick={() => setSheet("reject")}>Ablehnen</button>
           <button className="btn small" onClick={() => setSheet("confirm")}>Annehmen</button>
         </div>
-        <Sheet open={sheet === "confirm"} onClose={() => setSheet(null)} title={`${fmt(totalMinutes)} annehmen`} subtitle="Tragen Sie den Stundensatz der Rechnung ein. Danach wartet das Paket auf die Zahlung.">
+        <Sheet open={sheet === "confirm"} onClose={() => setSheet(null)} title={`${fmt(totalMinutes)} annehmen`} subtitle="Tragen Sie den Stundensatz der Rechnung ein. Danach warten die Stunden auf die Zahlung.">
           <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/packages/${id}/confirm`, { hourlyRateCents: cents }); }}>
             <label className="field"><span>Stundensatz in Euro</span><input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="z. B. 90" required /></label>
             {cents > 0 && <div className="preview"><span>Rechnungsbetrag</span><b>{(cents * totalMinutes / 60 / 100).toLocaleString("de-AT", { style: "currency", currency: "EUR" })}</b></div>}

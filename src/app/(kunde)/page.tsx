@@ -35,7 +35,7 @@ export default async function Dashboard() {
             {pending.map((p) => (
               <div className="row" key={p.id}>
                 <div className="row-main">
-                  <div className="row-title">Paket {formatMinutes(p.totalMinutes)}</div>
+                  <div className="row-title">{formatMinutes(p.totalMinutes)} angefragt</div>
                   <div className="row-sub">{packageSubtitle(p, "kunde")}</div>
                 </div>
                 <PackageSteps status={p.status} />

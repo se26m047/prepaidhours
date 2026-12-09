@@ -78,7 +78,7 @@ export function LogoutButton() {
   const router = useRouter();
   return (
     <button
-      className="btn small quiet"
+      className="btn block danger"
       onClick={async () => {
         await postJson("/api/auth/sign-out");
         router.replace("/login");

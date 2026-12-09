@@ -35,15 +35,15 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
       </div>
 
       <section className="card">
-        <h2>Pakete</h2>
+        <h2>Gekaufte Stunden</h2>
         {packages.length === 0 ? (
-          <div className="empty"><strong>Noch keine Pakete</strong>Ohne bezahltes Paket kann nichts gebucht werden. Legen Sie ein Paket an oder warten Sie auf die Anfrage des Kunden.</div>
+          <div className="empty"><strong>Noch keine Stunden gekauft</strong>Erst wenn Stunden bezahlt sind, kann Arbeit gebucht werden. Legen Sie Stunden an oder warten Sie auf die Anfrage des Kunden.</div>
         ) : (
           <div className="rows">
             {packages.map((p) => (
               <div className="row" key={p.id}>
                 <div className="row-main">
-                  <div className="row-title">Paket {formatMinutes(p.totalMinutes)}</div>
+                  <div className="row-title">{formatMinutes(p.totalMinutes)} gekauft</div>
                   <div className="row-sub">{packageSubtitle(p, "admin")}</div>
                   <PackageSteps status={p.status} />
                 </div>

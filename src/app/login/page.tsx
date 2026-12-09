@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {neu && <div className="hint"><p><strong>Passwort gesetzt</strong>Bitte melden Sie sich jetzt an.</p></div>}
         <LoginForm />
         <ol className="how">
-          <li><b>Stunden kaufen</b>Sie fragen ein Paket an und bezahlen die Rechnung.</li>
+          <li><b>Stunden kaufen</b>Sie wählen, wie viele Stunden, und bezahlen die Rechnung.</li>
           <li><b>Arbeit wird gebucht</b>Jede erledigte Aufgabe wird vom Guthaben abgezogen.</li>
           <li><b>Immer im Blick</b>Sie sehen jederzeit, wie viel noch übrig ist.</li>
         </ol>

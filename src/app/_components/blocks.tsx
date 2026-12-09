@@ -12,12 +12,12 @@ export function BalanceCard({ balance, purchased, audience, children }: {
   const pct = purchased > 0 ? Math.max(0, Math.min(100, (balance / purchased) * 100)) : 0;
   const note = {
     kunde: {
-      empty: "Ihr Guthaben ist aufgebraucht. Neue Arbeiten können erst gebucht werden, wenn ein Paket bezahlt ist.",
+      empty: "Ihr Guthaben ist aufgebraucht. Neue Arbeiten können erst gebucht werden, wenn neue Stunden bezahlt sind.",
       low: "Ihr Guthaben wird knapp. Am besten jetzt Stunden nachkaufen.",
       ok: "So viel Zeit steht für Ihre IT-Arbeiten noch bereit.",
     },
     admin: {
-      empty: "Kein Guthaben. Buchen geht erst wieder, wenn ein Paket bezahlt ist.",
+      empty: "Kein Guthaben. Buchen geht erst wieder, wenn neue Stunden bezahlt sind.",
       low: "Unter 2 Stunden. Der Kunde wurde per E-Mail erinnert.",
       ok: "Dieses Guthaben kann gebucht werden.",
     },

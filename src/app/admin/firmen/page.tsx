@@ -13,7 +13,7 @@ export default async function Companies() {
       <div className="hello split">
         <div>
           <h1>Kunden</h1>
-          <p>Tippen Sie auf einen Kunden, um Arbeit zu buchen oder Pakete zu verwalten.</p>
+          <p>Tippen Sie auf einen Kunden, um Arbeit zu buchen oder Stunden zu verwalten.</p>
         </div>
         <NewCustomerAction />
       </div>

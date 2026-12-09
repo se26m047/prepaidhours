@@ -28,7 +28,7 @@ export default async function Today() {
       </div>
 
       <section className="card">
-        <h2>Neue Paketanfragen</h2>
+        <h2>Neue Stunden-Anfragen</h2>
         {requests.length === 0 ? (
           <div className="empty"><strong>Keine Anfragen</strong>Wenn ein Kunde Stunden nachkauft, erscheint die Anfrage hier. Sie nehmen sie an und tragen den Stundensatz ein.</div>
         ) : (
@@ -36,7 +36,7 @@ export default async function Today() {
             {requests.map((r) => (
               <div className="row" key={r.id}>
                 <div className="row-main">
-                  <div className="row-title"><Link href={`/admin/firmen/${r.companyId}`}>{r.companyName}</Link> möchte {formatMinutes(r.totalMinutes)}</div>
+                  <div className="row-title"><Link href={`/admin/firmen/${r.companyId}`}>{r.companyName}</Link> möchte {formatMinutes(r.totalMinutes)} kaufen</div>
                   <div className="row-sub">angefragt am {formatDate(r.requestedAt)}</div>
                 </div>
                 <PackageNextStep id={r.id} status={r.status} totalMinutes={r.totalMinutes} />
@@ -49,7 +49,7 @@ export default async function Today() {
       <section className="card">
         <h2>Rechnungen offen</h2>
         {unpaid.length === 0 ? (
-          <div className="empty"><strong>Keine offenen Rechnungen</strong>Angenommene Pakete warten hier, bis die Zahlung eingegangen ist. Erst dann zählt das Guthaben.</div>
+          <div className="empty"><strong>Keine offenen Rechnungen</strong>Angenommene Anfragen warten hier, bis die Zahlung eingegangen ist. Erst dann zählt das Guthaben.</div>
         ) : (
           <div className="rows">
             {unpaid.map((p) => (
