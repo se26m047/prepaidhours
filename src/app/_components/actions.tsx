@@ -83,34 +83,47 @@ const ErrorText = ({ text }: { text: string | null }) => (text ? <p className="m
 // Kunde
 // ---------------------------------------------------------------------------
 
-/** US-04: Paket anfragen, mit fertigen Größen zum Antippen */
-export function RequestPackageAction({ as = "tile" }: { as?: As }) {
-  const [open, setOpen] = useState(false);
+/** US-04: Stunden anfragen, mit fertigen Größen zum Antippen. Inhalt für Panel und eigene Seite. */
+function RequestHoursForm({ onDone }: { onDone?: () => void }) {
   const [hours, setHours] = useState<number | null>(10);
   const [sent, setSent] = useState(false);
   const a = useAction(() => setSent(true));
-  const close = () => { setOpen(false); setSent(false); a.setError(null); };
+  if (sent) {
+    return (
+      <>
+        <div className="hint"><p><strong>Anfrage gesendet</strong>Sie bekommen die Rechnung per E-Mail. Die Anfrage erscheint auf Ihrer Übersicht unter „Unterwegs“.</p></div>
+        {onDone ? <button className="btn block" onClick={onDone}>Fertig</button> : <a className="btn block" href="/">Zur Übersicht</a>}
+      </>
+    );
+  }
+  return (
+    <>
+      <Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} />
+      <button className="btn block" disabled={!hours || a.busy} onClick={() => a.run("/api/me/packages", { hours })}>
+        {hours} Stunden anfragen
+      </button>
+      <ErrorText text={a.error} />
+    </>
+  );
+}
+
+export function RequestPackageAction({ as = "tile" }: { as?: As }) {
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState(0);
+  const close = () => { setOpen(false); setKey((k) => k + 1); };
   return (
     <>
       <Trigger as={as} primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={close} title="Stunden nachkaufen" subtitle="Wählen Sie, wie viele Stunden Sie möchten. Sie bekommen eine Rechnung, und sobald sie bezahlt ist, steht das Guthaben bereit.">
-        {sent ? (
-          <>
-            <div className="hint"><p><strong>Anfrage gesendet</strong>Sie bekommen die Rechnung per E-Mail. Die Anfrage erscheint auf Ihrer Übersicht.</p></div>
-            <button className="btn block" onClick={close}>Fertig</button>
-          </>
-        ) : (
-          <>
-            <Chips options={[5, 10, 20, 40]} value={hours} onChange={setHours} format={(h) => `${h} h`} />
-            <button className="btn block" disabled={!hours || a.busy} onClick={() => a.run("/api/me/packages", { hours })}>
-              {hours} Stunden anfragen
-            </button>
-            <ErrorText text={a.error} />
-          </>
-        )}
+        <RequestHoursForm key={key} onDone={close} />
       </Sheet>
     </>
   );
+}
+
+/** Dasselbe ohne Panel, für die Seite /paket-anfragen (Link aus der Warn-E-Mail) */
+export function RequestHoursInline() {
+  return <RequestHoursForm />;
 }
 
 // ---------------------------------------------------------------------------
