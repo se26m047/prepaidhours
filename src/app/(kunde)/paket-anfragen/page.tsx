@@ -1,17 +1,7 @@
-import { RequestHoursInline } from "../../_components/actions";
-import { Band } from "../../_components/blocks";
+import { redirect } from "next/navigation";
 
-// US-04: eigene Adresse für den Link aus der Warn-E-Mail
+// US-04: feste Adresse zum Nachkaufen (z. B. für einen Link in einer E-Mail).
+// Öffnet die Übersicht mit dem Panel „Stunden nachkaufen“.
 export default function RequestPackage() {
-  return (
-    <>
-      <Band title="Stunden nachkaufen" sub="Sie bekommen eine Rechnung. Sobald sie bezahlt ist, steigt Ihr Guthaben." />
-      <article className="pcard lift">
-        <div className="pcard-body">
-          <div className="pcard-top"><h2>Wie viele Stunden?</h2></div>
-          <RequestHoursInline />
-        </div>
-      </article>
-    </>
-  );
+  redirect("/?nachkaufen=1");
 }

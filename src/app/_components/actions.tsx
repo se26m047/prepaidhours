@@ -107,10 +107,12 @@ function RequestHoursForm({ onDone }: { onDone?: () => void }) {
   );
 }
 
-export function RequestPackageAction({ as = "tile" }: { as?: As }) {
-  const [open, setOpen] = useState(false);
+export function RequestPackageAction({ as = "tile", startOpen = false }: { as?: As; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen);
   const [key, setKey] = useState(0);
-  const close = () => { setOpen(false); setKey((k) => k + 1); };
+  const router = useRouter();
+  // Über /paket-anfragen geöffnet: beim Schließen die Adresse wieder auf die Übersicht setzen
+  const close = () => { setOpen(false); setKey((k) => k + 1); if (startOpen) router.replace("/"); };
   return (
     <>
       <Trigger as={as} primary icon={<PlusIcon />} label="Stunden nachkaufen" onClick={() => setOpen(true)} />
@@ -121,10 +123,6 @@ export function RequestPackageAction({ as = "tile" }: { as?: As }) {
   );
 }
 
-/** Dasselbe ohne Panel, für die Seite /paket-anfragen (Link aus der Warn-E-Mail) */
-export function RequestHoursInline() {
-  return <RequestHoursForm />;
-}
 
 // ---------------------------------------------------------------------------
 // Admin: Firma

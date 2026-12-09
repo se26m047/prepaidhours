@@ -77,6 +77,7 @@ Dass die Sperre wirklich gebraucht wird, haben wir geprüft: Ohne `.for("update"
 | Middleware leitet nicht eingeloggte Benutzer um | Umleitung in den Layouts der Seiten (`pageActor`) | Gleiche Wirkung, eine Datei weniger. Die Sicherheitsprüfung bleibt in den Services. |
 | Einladung und Reset mit einem Mechanismus | so umgesetzt, die 48 h für Einladungen setzt `password-links.ts` nach dem Erzeugen | Better Auth kennt nur eine Gültigkeitsdauer für alle Reset-Links |
 | Rate-Limit pro IP | pro IP und Route | So arbeitet Better Auth. Mehrere Kunden hinter einer IP teilen sich das Limit. |
+| Seite `/paket-anfragen` mit Formular | Die Adresse öffnet die Übersicht mit dem Panel „Stunden nachkaufen“ | Im Test war eine eigene Seite für eine einzige Auswahl umständlich. Alle Aktionen laufen jetzt in Panels über der Seite, die Adresse bleibt für Links bestehen. |
 
 ## Bekannte Grenzen
 

@@ -9,7 +9,8 @@ import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActi
 import { ChevronIcon, DownloadIcon, ListIcon } from "../_components/icons";
 
 // US-02 Guthaben, US-03 letzte Arbeiten, US-04 nachkaufen: alles auf einer Seite
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ nachkaufen?: string }> }) {
+  const { nachkaufen } = await searchParams;
   const actor = await pageActor("customer");
   const [company, packages, bookings] = await Promise.all([getMyCompany(actor), listMyPackages(actor), listMyBookings(actor)]);
   const { active } = splitPackages(packages);
@@ -25,7 +26,7 @@ export default async function Dashboard() {
         purchased={purchasedOfActive(packages)}
         audience="kunde"
         foot={<>
-          <RequestPackageAction as="link" />
+          <RequestPackageAction as="link" startOpen={nachkaufen === "1"} />
           <MoreMenu title="Mehr">
             <Link href="/verlauf" className="menu-item"><span className="icon"><ListIcon /></span><span>Alle Arbeiten</span><ChevronIcon /></Link>
             <a href="/api/me/bookings.csv" className="menu-item"><span className="icon"><DownloadIcon /></span><span>Als Excel herunterladen (CSV)</span><ChevronIcon /></a>
