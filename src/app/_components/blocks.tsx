@@ -1,6 +1,6 @@
 import { formatCents, formatDate, formatMinutes } from "@/lib/time";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
-import { BoxIcon, ClockIcon } from "./icons";
+import { BoxIcon, ClockIcon, ListIcon } from "./icons";
 
 /** Farbiges Band oben mit großem Titel. Die erste Karte danach (Klasse "lift") liegt halb darüber. */
 export function Band({ title, sub, kicker }: { title: string; sub?: React.ReactNode; kicker?: React.ReactNode }) {
@@ -168,4 +168,35 @@ export function splitPackages<T extends Pkg>(packages: T[]) {
   const active = packages.filter((p) => p.status === "requested" || p.status === "open" || (p.status === "paid" && p.remainingMinutes > 0));
   const past = packages.filter((p) => !active.includes(p));
   return { active, past };
+}
+
+type WorkReq = { id: string; description: string; wantedDate: string; estimatedMinutes: number; status: "open" | "done" | "declined"; declineReason: string | null };
+
+/** „Heute“, „Morgen“ oder das Datum */
+export function dayLabel(date: string) {
+  const today = new Date().toLocaleDateString("sv-SE");
+  const t = new Date(); t.setDate(t.getDate() + 1);
+  if (date === today) return "heute";
+  if (date === t.toLocaleDateString("sv-SE")) return "morgen";
+  return `am ${formatDate(date)}`;
+}
+
+/** US-13: eine Arbeitsanfrage des Kunden als Karte; der Streifen zeigt offen oder abgelehnt */
+export function WorkRequestCard({ r, title, foot }: { r: WorkReq; title?: React.ReactNode; foot?: React.ReactNode }) {
+  const declined = r.status === "declined";
+  return (
+    <article className={`pcard ${declined ? "rejected" : "requested"}`}>
+      <div className="pcard-body">
+        <div className="pcard-top">
+          <h3>{title ?? (declined ? "Anfrage abgelehnt" : "Arbeit angefragt")}</h3>
+          <span className="icon-circle"><ListIcon /></span>
+        </div>
+        <div className="row-title">{r.description}</div>
+        <p className="pcard-sub">
+          {declined ? `abgelehnt: ${r.declineReason}` : `gewünscht ${dayLabel(r.wantedDate)} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
+        </p>
+      </div>
+      {foot && <div className="pcard-foot">{foot}</div>}
+    </article>
+  );
 }
