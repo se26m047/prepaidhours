@@ -28,7 +28,8 @@ export function mutation(fn: (ctx: Ctx) => Promise<unknown>, successStatus = 200
       if (!req.headers.get("content-type")?.startsWith("application/json")) {
         throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Nur JSON wird angenommen.");
       }
-      const params = await route.params;
+      // Next.js übergibt bei Adressen ohne [id] keine Parameter, auch wenn der Typ etwas anderes sagt
+      const params = (await route.params) ?? {};
       if (params.id !== undefined) assertId(params.id);
       const body = await req.json().catch(() => {
         throw new AppError("VALIDATION_ERROR", "Ungültiges JSON.");

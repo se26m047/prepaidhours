@@ -18,7 +18,8 @@ export async function call(route: Route, body: unknown, opts: { cookie?: string;
     headers: { origin: ORIGIN, "content-type": "application/json", ...(opts.cookie ? { cookie: opts.cookie } : {}), ...opts.headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-  const res = await route(req, { params: Promise.resolve(opts.params ?? {}) });
+  // wie Next.js: bei Adressen ohne [id] gibt es keine Parameter
+  const res = await route(req, { params: Promise.resolve(opts.params) as Promise<Record<string, string>> });
   return { status: res.status, json: await res.json() };
 }
 
