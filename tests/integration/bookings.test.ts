@@ -88,17 +88,26 @@ describe("Stornieren (US-10)", () => {
   it("gibt die Minuten an genau die Pakete zurück und wirkt nur einmal, auch parallel", async () => {
     const admin = await makeAdmin();
     const kunde = await makeCustomer();
-    await paidPackage(kunde.companyId, 60, new Date("2026-01-01"));
-    await paidPackage(kunde.companyId, 60, new Date("2026-02-01"));
-    const { booking: b } = await createBooking(admin, kunde.companyId, work(90));
-    expect(await balanceOf(kunde.companyId)).toBe(30);
+    const alt = await paidPackage(kunde.companyId, 60, new Date("2026-01-01"));
+    const neu = await paidPackage(kunde.companyId, 240, new Date("2026-02-01"));
+    const { booking: b } = await createBooking(admin, kunde.companyId, work(90)); // 60 + 30
+    // Eine zweite Buchung, damit ein doppelter Storno nicht schon am CHECK „Rest höchstens Paketgröße“ scheitert
+    const { booking: zweite } = await createBooking(admin, kunde.companyId, work(120));
+    await cancelBooking(admin, zweite.id, { reason: "Termin verschoben" });
+    await createBooking(admin, kunde.companyId, work(120));
+    expect(await balanceOf(kunde.companyId)).toBe(90);
+
+    const storno = () => cancelBooking(admin, zweite.id, { reason: "nochmal" });
+    for (const r of await Promise.allSettled([storno(), storno()])) expect(r).toMatchObject({ status: "rejected", reason: { code: "INVALID_STATUS" } });
+    expect(await balanceOf(kunde.companyId)).toBe(90);
 
     const results = await Promise.allSettled([
       cancelBooking(admin, b.id, { reason: "falsch gebucht" }),
       cancelBooking(admin, b.id, { reason: "falsch gebucht" }),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await balanceOf(kunde.companyId)).toBe(120);
+    const rest = async (id: string) => (await db.select().from(pkg).where(eq(pkg.id, id)))[0].remainingMinutes;
+    expect([await rest(alt.id), await rest(neu.id)]).toEqual([60, 120]);
 
     const [row] = await db.select().from(booking).where(eq(booking.id, b.id));
     expect(row.cancelledAt).not.toBeNull(); // bleibt gespeichert (FA-10)

@@ -13,6 +13,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:mutation": "tsx tests/mutation/run.ts",
     "test:e2e": "next build && playwright test"
   },
   "dependencies": {
