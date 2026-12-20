@@ -65,6 +65,8 @@ button { font: inherit; }
 /* ---------- page + band ---------- */
 .page { max-width: 860px; margin: 0 auto; padding: 0 20px 80px; display: grid; gap: 16px; }
 .page > * { min-width: 0; }
+/* NFA-04: lange Wörter und Firmennamen umbrechen, statt die Seite breiter zu machen */
+.band h1, .band p, .pcard-top h2, .pcard-top h3, .pcard-sub, .row-sub { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 .band { margin: 0 calc(50% - 50vw); background: var(--accent); color: #fff; }
 .band-in { max-width: 860px; margin: 0 auto; padding: 18px 20px 92px; }
 .band h1 { margin: 0; font-size: 2.3rem; line-height: 1.1; letter-spacing: -0.02em; font-weight: 800; }
