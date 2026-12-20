@@ -1,6 +1,11 @@
 # Lokal und auf dem Server gleich (ADR-003). Lokal reicht: docker compose up -d db
+x-db: &db
+  # Im Container heißt der Datenbank-Server "db", nicht "localhost" wie in .env
+  DATABASE_URL: postgres://prepaidhours:${POSTGRES_PASSWORD:-prepaidhours}@db:5432/prepaidhours
+
 services:
   db:
+    restart: unless-stopped
     image: postgres:16
     environment:
       POSTGRES_USER: prepaidhours
@@ -18,18 +23,22 @@ services:
     build: .
     command: ["npm", "run", "db:migrate"]
     env_file: .env
+    environment: *db
     depends_on: { db: { condition: service_healthy } }
     profiles: [deploy]
 
   app:
     build: .
+    restart: unless-stopped
     env_file: .env
+    environment: *db
     depends_on: { db: { condition: service_healthy } }
     ports: ["127.0.0.1:3000:3000"]
     profiles: [deploy]
 
   # Cloudflare Tunnel statt offener Ports (ADR-005). Token kommt aus .env, nie aus dem Repository.
   cloudflared:
+    restart: unless-stopped
     image: cloudflare/cloudflared:latest
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:

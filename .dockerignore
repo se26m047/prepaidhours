@@ -1,4 +1,9 @@
 node_modules
 .next
 .env
+.env.*
+.git
 .pgdata
+coverage
+test-results
+playwright-report
