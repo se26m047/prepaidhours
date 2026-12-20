@@ -5,27 +5,24 @@ import { booking, bookingAllocation, company, pkg, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { notifyLowBalance } from "@/modules/notifications/service";
-import { completeWithBooking } from "@/modules/work-requests/service";
+import { completeWithBooking, reopenAfterCancel } from "@/modules/work-requests/service";
 import { allocate } from "./allocate";
 import { formatMinutes } from "@/lib/time";
+import { calendarDay, quarterHours, requiredText } from "@/lib/validation";
 
 /** US-09: unter 2 Stunden wird einmal gewarnt. */
 export const LOW_BALANCE_MINUTES = 120;
 
 export const bookingInput = z.object({
-  workDate: z.iso.date({ message: "Datum im Format JJJJ-MM-TT angeben." }),
-  description: z.string().trim().min(1, "Beschreibung fehlt.").max(500),
-  durationMinutes: z
-    .number()
-    .int()
-    .positive("Dauer muss größer als 0 sein.")
-    .multipleOf(15, "Dauer nur in 15-Minuten-Schritten."),
+  workDate: calendarDay,
+  description: requiredText("Beschreibung fehlt."),
+  durationMinutes: quarterHours,
   // US-13: diese Buchung erledigt eine Arbeitsanfrage des Kunden
   workRequestId: z.uuid().optional(),
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
-export const cancelInput = z.object({ reason: z.string().trim().min(1, "Grund fehlt.").max(500) });
+export const cancelInput = z.object({ reason: requiredText("Grund fehlt.") });
 
 /** Guthaben = Summe der Restminuten aller bezahlten Pakete (FA-03). */
 export async function balanceOf(companyId: string, q: Tx | typeof db = db): Promise<number> {
@@ -130,6 +127,8 @@ export async function cancelBooking(actor: Actor | null, bookingId: string, raw:
       throw new AppError("INVALID_STATUS", "Die Buchung ist schon storniert.");
     }
 
+    await reopenAfterCancel(tx, bookingId);
+
     const allocations = await tx
       .select()
       .from(bookingAllocation)
@@ -160,15 +159,15 @@ export async function cancelBooking(actor: Actor | null, bookingId: string, raw:
 
 export const PAGE_SIZE = 50;
 
-/** Verlauf einer Firma, neueste zuerst (US-03). */
-export async function listBookings(companyId: string, page = 1) {
+/** Nur intern: prüft keine Berechtigung, das machen die beiden Funktionen darunter. */
+async function bookingsOf(companyId: string, page: number) {
   const offset = (Math.max(1, page) - 1) * PAGE_SIZE;
   const [rows, [{ total }]] = await Promise.all([
     db
       .select()
       .from(booking)
       .where(eq(booking.companyId, companyId))
-      .orderBy(desc(booking.workDate), desc(booking.createdAt))
+      .orderBy(desc(booking.workDate), desc(booking.createdAt), desc(booking.id))
       .limit(PAGE_SIZE)
       .offset(offset),
     db.select({ total: count() }).from(booking).where(eq(booking.companyId, companyId)),
@@ -176,7 +175,13 @@ export async function listBookings(companyId: string, page = 1) {
   return { rows, total, pageSize: PAGE_SIZE };
 }
 
-/** Für den Kunden: nur die eigene Firma, die ID kommt aus der Session. */
-export function listMyBookings(actor: Actor | null, page = 1) {
-  return listBookings(requireCustomer(actor), page);
+/** Verlauf einer Firma für den Admin, neueste zuerst */
+export async function listBookings(actor: Actor | null, companyId: string, page = 1) {
+  requireAdmin(actor);
+  return bookingsOf(companyId, page);
+}
+
+/** Verlauf für den Kunden (US-03): nur die eigene Firma, die ID kommt aus der Session. */
+export async function listMyBookings(actor: Actor | null, page = 1) {
+  return bookingsOf(requireCustomer(actor), page);
 }

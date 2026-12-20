@@ -1,18 +1,19 @@
 import { getActor } from "@/modules/auth/session";
-import { requireCustomer } from "@/modules/auth/actor";
-import { listBookings } from "@/modules/bookings/service";
+import { listMyBookings } from "@/modules/bookings/service";
 import { AppError } from "@/lib/errors";
+
+/** Excel führt Zellen aus, die mit = + - @ beginnen. Ein Apostroph davor macht daraus Text. */
+const cell = (text: string) => `"${(/^[=+\-@\t\r]/.test(text) ? "'" : "") + text.replaceAll('"', '""')}"`;
 
 // US-11 (Could): Verlauf als CSV
 export async function GET(req: Request) {
   try {
-    const companyId = requireCustomer(await getActor(req.headers));
+    const actor = await getActor(req.headers);
     const rows: string[] = ["Datum;Beschreibung;Minuten;Storniert"];
     for (let page = 1; ; page++) {
-      const { rows: batch, total, pageSize } = await listBookings(companyId, page);
+      const { rows: batch, total, pageSize } = await listMyBookings(actor, page);
       for (const b of batch) {
-        const desc = `"${b.description.replaceAll('"', '""')}"`;
-        rows.push([b.workDate, desc, b.durationMinutes, b.cancelledAt ? "ja" : "nein"].join(";"));
+        rows.push([b.workDate, cell(b.description), b.durationMinutes, b.cancelledAt ? "ja" : "nein"].join(";"));
       }
       if (page * pageSize >= total) break;
     }

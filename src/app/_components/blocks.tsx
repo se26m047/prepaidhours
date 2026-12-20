@@ -1,4 +1,5 @@
-import { formatCents, formatDate, formatMinutes } from "@/lib/time";
+import Link from "next/link";
+import { formatCents, formatDate, formatMinutes, today } from "@/lib/time";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
 import { BoxIcon, ClockIcon, ListIcon } from "./icons";
 
@@ -59,7 +60,7 @@ export function BalanceCard({ balance, purchased, audience, foot, lift }: {
     },
     admin: {
       empty: "Kein Guthaben. Buchen geht erst wieder, wenn neue Stunden bezahlt sind.",
-      low: "Unter 2 Stunden. Der Kunde wurde per E-Mail erinnert.",
+      low: "Unter 2 Stunden. Der Kunde sollte bald nachkaufen.",
       ok: purchased > 0 ? `von ${formatMinutes(purchased)} bezahlten Stunden übrig` : "Dieses Guthaben kann gebucht werden.",
     },
   }[audience][level];
@@ -170,14 +171,30 @@ export function splitPackages<T extends Pkg>(packages: T[]) {
   return { active, past };
 }
 
+/** US-04: Der Kunde sieht eine abgelehnte Anfrage mit Grund noch 30 Tage nach dem Absenden */
+export function recentlyRejected(p: Pkg) {
+  return p.status === "rejected" && Date.now() - p.requestedAt.getTime() < 30 * 24 * 60 * 60 * 1000;
+}
+
+/** Blättern in langen Listen */
+export function Pager({ page, total, pageSize, href }: { page: number; total: number; pageSize: number; href: string }) {
+  const pages = Math.ceil(total / pageSize);
+  if (pages <= 1) return null;
+  return (
+    <div style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center" }}>
+      {page > 1 && <Link className="btn small ghost" href={`${href}?seite=${page - 1}`}>Neuere</Link>}
+      <span className="row-sub">Seite {page} von {pages}</span>
+      {page < pages && <Link className="btn small ghost" href={`${href}?seite=${page + 1}`}>Ältere</Link>}
+    </div>
+  );
+}
+
 type WorkReq = { id: string; description: string; wantedDate: string; estimatedMinutes: number; status: "open" | "done" | "declined"; declineReason: string | null };
 
 /** „Heute“, „Morgen“ oder das Datum */
 export function dayLabel(date: string) {
-  const today = new Date().toLocaleDateString("sv-SE");
-  const t = new Date(); t.setDate(t.getDate() + 1);
-  if (date === today) return "heute";
-  if (date === t.toLocaleDateString("sv-SE")) return "morgen";
+  if (date === today()) return "heute";
+  if (date === today(1)) return "morgen";
   return `am ${formatDate(date)}`;
 }
 

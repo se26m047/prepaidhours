@@ -6,18 +6,19 @@ import { listBookings } from "@/modules/bookings/service";
 import { listPackages } from "@/modules/packages/service";
 import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { AppError } from "@/lib/errors";
-import { formatDate, formatMinutes } from "@/lib/time";
+import { formatDate, formatMinutes, parsePage } from "@/lib/time";
 import { BookWorkAction, CancelBookingAction, DeclineWorkRequestAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
-import { BalanceCard, Band, PackageCard, packageSubtitle, PaidList, purchasedOfActive, splitPackages, WorkRequestCard } from "../../../_components/blocks";
+import { BalanceCard, Band, PackageCard, packageSubtitle, Pager, PaidList, purchasedOfActive, splitPackages, WorkRequestCard } from "../../../_components/blocks";
 
-export default async function CompanyDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function CompanyDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seite?: string }> }) {
   const actor = await pageActor("admin");
   const { id } = await params;
+  const page = parsePage((await searchParams).seite);
   const company = await getCompany(actor, id).catch((err) => {
     if (err instanceof AppError && err.code === "NOT_FOUND") notFound();
     throw err;
   });
-  const [packages, bookings, jobs] = await Promise.all([listPackages(id), listBookings(id), listOpenWorkRequests(actor, id)]);
+  const [packages, bookings, jobs] = await Promise.all([listPackages(actor, id), listBookings(actor, id, page), listOpenWorkRequests(actor, id)]);
   const { active, past } = splitPackages(packages);
   const open = active.filter((p) => p.status !== "paid");
   const paid = active.filter((p) => p.status === "paid");
@@ -83,6 +84,7 @@ export default async function CompanyDetail({ params }: { params: Promise<{ id: 
           </div>
         )}
       </section>
+      <Pager page={page} total={bookings.total} pageSize={bookings.pageSize} href={`/admin/firmen/${id}`} />
 
       {past.length > 0 && (
         <>

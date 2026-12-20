@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatMinutes as fmt } from "@/lib/time";
 import { postJson } from "./post";
 import { Sheet } from "./sheet";
 import { BoxIcon, ChevronIcon, ClockIcon, MailIcon, MoreIcon, PlusIcon, UserPlusIcon } from "./icons";
@@ -9,12 +10,6 @@ import { BoxIcon, ChevronIcon, ClockIcon, MailIcon, MoreIcon, PlusIcon, UserPlus
 // ---------------------------------------------------------------------------
 // Gemeinsame Bausteine
 // ---------------------------------------------------------------------------
-
-function fmt(minutes: number) {
-  const h = Math.floor(Math.abs(minutes) / 60);
-  const m = Math.abs(minutes) % 60;
-  return `${minutes < 0 ? "-" : ""}${h}:${String(m).padStart(2, "0")} h`;
-}
 
 /** Schickt JSON an die API, zeigt Fehler, lädt die Seite nach Erfolg neu. */
 function useAction(onDone: () => void) {
@@ -162,6 +157,9 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
           <div className="field"><span>Wie lange?</span>
             <Chips options={DURATIONS} value={minutes} onChange={setMinutes} format={fmt} />
           </div>
+          <label className="field"><span>Andere Dauer in Minuten (15er-Schritte)</span>
+            <input type="number" inputMode="numeric" min={15} step={15} value={minutes ?? ""} onChange={(e) => setMinutes(e.target.value ? Number(e.target.value) : null)} />
+          </label>
           <label className="field"><span>Wann?</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </label>
@@ -327,11 +325,13 @@ export function PasswordLinkAction({ email }: { email: string }) {
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const close = () => { setOpen(false); setSent(false); };
+  const [error, setError] = useState<string | null>(null);
+  const close = () => { setOpen(false); setSent(false); setError(null); };
   async function send() {
     setBusy(true);
-    await postJson("/api/auth/request-password-reset", { email, redirectTo: `${window.location.origin}/passwort-setzen` });
+    const res = await postJson("/api/auth/request-password-reset", { email, redirectTo: `${window.location.origin}/passwort-setzen` });
     setBusy(false);
+    if (!res.ok) return setError(res.message);
     setSent(true);
   }
   return (
@@ -340,7 +340,7 @@ export function PasswordLinkAction({ email }: { email: string }) {
       <Sheet open={open} onClose={close} title="Passwort ändern" subtitle={`Wir schicken einen Link an ${email}. Damit setzen Sie ein neues Passwort. Der Link gilt 1 Stunde.`}>
         {sent
           ? <><div className="hint"><p><strong>Schauen Sie in Ihr Postfach</strong>Der Link ist unterwegs.</p></div><button className="btn block" onClick={close}>Fertig</button></>
-          : <button className="btn block" disabled={busy} onClick={send}>Link schicken</button>}
+          : <><button className="btn block" disabled={busy} onClick={send}>Link schicken</button><ErrorText text={error} /></>}
       </Sheet>
     </>
   );

@@ -6,7 +6,7 @@ import { listMyPackages } from "@/modules/packages/service";
 import { listMyWorkRequests } from "@/modules/work-requests/service";
 import { formatDate, formatMinutes } from "@/lib/time";
 import { MoreMenu, RequestPackageAction, WorkRequestAction } from "../_components/actions";
-import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, splitPackages, Strip, usedMinutes, WorkRequestCard } from "../_components/blocks";
+import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, recentlyRejected, splitPackages, Strip, usedMinutes, WorkRequestCard } from "../_components/blocks";
 import { ChevronIcon, DownloadIcon, ListIcon } from "../_components/icons";
 
 // US-02 Guthaben, US-03 letzte Arbeiten, US-04 nachkaufen: alles auf einer Seite
@@ -15,6 +15,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const actor = await pageActor("customer");
   const [company, packages, bookings, requests] = await Promise.all([getMyCompany(actor), listMyPackages(actor), listMyBookings(actor), listMyWorkRequests(actor)]);
   const { active } = splitPackages(packages);
+  const rejected = packages.filter(recentlyRejected);
   const pending = active.filter((p) => p.status !== "paid");
   const paid = active.filter((p) => p.status === "paid");
   const openRequests = requests.filter((r) => r.status === "open");
@@ -45,11 +46,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         { label: "Unterwegs", value: String(pending.length + openRequests.length), note: pending.length + openRequests.length ? "Anfrage läuft" : "nichts offen", tone: pending.length + openRequests.length ? "warn" : "ok" },
       ]} />
 
-      {(pending.length > 0 || requests.length > 0) && (
+      {(pending.length > 0 || rejected.length > 0 || requests.length > 0) && (
         <>
           <h2 className="section-title">Unterwegs</h2>
           {requests.map((r) => <WorkRequestCard key={r.id} r={r} />)}
-          {pending.map((p) => <PackageCard key={p.id} p={p} audience="kunde" foot={<PackageSteps status={p.status} />} />)}
+          {[...pending, ...rejected].map((p) => <PackageCard key={p.id} p={p} audience="kunde" foot={<PackageSteps status={p.status} />} />)}
         </>
       )}
 

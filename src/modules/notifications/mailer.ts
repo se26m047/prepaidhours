@@ -10,6 +10,7 @@ export async function sendMail(mail: Mail): Promise<void> {
   }
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
+    signal: AbortSignal.timeout(5000), // hängt der Maildienst, darf die Buchung nicht mithängen
     headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
       sender: { email: env.MAIL_FROM, name: "PrepaidHours" },

@@ -1,16 +1,14 @@
-import Link from "next/link";
 import { pageActor } from "@/modules/auth/session";
 import { listMyBookings } from "@/modules/bookings/service";
-import { formatDate, formatMinutes } from "@/lib/time";
-import { Band } from "../../_components/blocks";
+import { formatDate, formatMinutes, parsePage } from "@/lib/time";
+import { Band, Pager } from "../../_components/blocks";
 import { DownloadIcon } from "../../_components/icons";
 
 // US-03: alle Arbeiten, neueste zuerst, 50 pro Seite
 export default async function History({ searchParams }: { searchParams: Promise<{ seite?: string }> }) {
   const actor = await pageActor("customer");
-  const page = Math.max(1, Number((await searchParams).seite) || 1);
+  const page = parsePage((await searchParams).seite);
   const { rows, total, pageSize } = await listMyBookings(actor, page);
-  const pages = Math.max(1, Math.ceil(total / pageSize));
   const used = rows.filter((b) => !b.cancelledAt).reduce((s, b) => s + b.durationMinutes, 0);
   return (
     <>
@@ -33,13 +31,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
         )}
         {total > 0 && <a href="/api/me/bookings.csv" className="card-link row-link"><DownloadIcon /> Als Excel herunterladen (CSV)</a>}
       </section>
-      {pages > 1 && (
-        <div style={{ display: "flex", gap: 8, justifyContent: "center", alignItems: "center" }}>
-          {page > 1 && <Link className="btn small ghost" href={`/verlauf?seite=${page - 1}`}>Neuere</Link>}
-          <span className="row-sub">Seite {page} von {pages}</span>
-          {page < pages && <Link className="btn small ghost" href={`/verlauf?seite=${page + 1}`}>Ältere</Link>}
-        </div>
-      )}
+      <Pager page={page} total={total} pageSize={pageSize} href="/verlauf" />
     </>
   );
 }

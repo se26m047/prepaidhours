@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { env } from "@/lib/env";
@@ -12,12 +12,11 @@ import { hashPassword, verifyPassword } from "./password";
 export const INVITE_TTL_SECONDS = 48 * 60 * 60;
 export const RESET_TTL_SECONDS = 60 * 60;
 
-async function hasPassword(userId: string): Promise<boolean> {
-  const rows = await db
-    .select({ password: schema.account.password })
-    .from(schema.account)
-    .where(eq(schema.account.userId, userId));
-  return rows.some((r) => r.password);
+/** Alle offenen Links eines Benutzers ungültig machen, egal ob Einladung oder Reset */
+export async function deleteOpenLinks(userId: string) {
+  await db
+    .delete(schema.verification)
+    .where(and(eq(schema.verification.value, userId), like(schema.verification.identifier, "reset-password:%")));
 }
 
 // ADR-004: Better Auth, Login mit E-Mail und Passwort, alles in unserer PostgreSQL.
@@ -53,10 +52,13 @@ export const auth = betterAuth({
       hash: hashPassword,
       verify: ({ hash, password }) => verifyPassword(hash, password),
     },
-    // Hat der Benutzer noch kein Passwort, ist der Link eine Einladung
-    sendResetPassword: async ({ user, url }) => {
-      await sendPasswordLink(user.email, url, !(await hasPassword(user.id)));
+    // Einladungen verschickt nur unser Server selbst (password-links.ts), also ohne HTTP-Anfrage.
+    // Mit Anfrage hat jemand „Passwort vergessen“ benutzt. Davon hängt die Gültigkeit in der Mail ab.
+    sendResetPassword: async ({ user, url }, request) => {
+      await sendPasswordLink(user.email, url, !request);
     },
+    // Sonst könnte ein älterer Link das neue Passwort noch einmal überschreiben
+    onPasswordReset: async ({ user }) => deleteOpenLinks(user.id),
   },
   session: { expiresIn: 7 * 24 * 60 * 60 },
   rateLimit: {
@@ -66,6 +68,12 @@ export const auth = betterAuth({
       "/sign-in/email": { window: 60, max: 5 },
       "/request-password-reset": { window: 60 * 60, max: 3 },
     },
+  },
+  advanced: {
+    // Rate-Limit pro Besucher: Cloudflare setzt diesen Header selbst (ADR-005), X-Forwarded-For kann der Besucher mitschicken
+    ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
+    // US-12: nicht auf den Mailversand warten, sonst verrät die Antwortzeit, ob es das Konto gibt
+    backgroundTasks: { handler: (task) => void task.catch((err) => console.error("Hintergrundaufgabe fehlgeschlagen:", err)) },
   },
   plugins: [nextCookies()],
 });

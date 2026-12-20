@@ -11,7 +11,24 @@ export function formatCents(cents: number): string {
   return new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
+// Der Server läuft in UTC, angezeigt wird immer Wiener Zeit.
+const TIME_ZONE = "Europe/Vienna";
+
+/** Zeitpunkt (Date) in Wiener Zeit, reines Datum (JJJJ-MM-TT) unverändert */
 export function formatDate(value: string | Date): string {
-  const d = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
+  const [d, timeZone] = typeof value === "string" ? [new Date(value), "UTC"] : [value, TIME_ZONE];
+  return new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(d);
+}
+
+/** Heutiger Tag in Wien als JJJJ-MM-TT, mit offsetDays = 1 der morgige */
+export function today(offsetDays = 0, now = new Date()): string {
+  const d = new Date(now.toLocaleDateString("sv-SE", { timeZone: TIME_ZONE }));
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Seitenzahl aus der Adresse (?seite=): alles, was keine sinnvolle Seite ist, wird Seite 1 */
+export function parsePage(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 1_000_000 ? n : 1;
 }

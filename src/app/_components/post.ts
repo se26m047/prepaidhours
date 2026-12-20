@@ -1,5 +1,5 @@
 // Alle Änderungen laufen über die REST-API, immer als JSON (docs/architecture.md).
-export type PostResult = { ok: true; data: unknown } | { ok: false; message: string };
+export type PostResult = { ok: true; data: unknown } | { ok: false; status: number; message: string };
 
 export async function postJson(url: string, body: unknown = {}): Promise<PostResult> {
   try {
@@ -10,8 +10,10 @@ export async function postJson(url: string, body: unknown = {}): Promise<PostRes
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { ok: true, data };
-    return { ok: false, message: data?.error?.message ?? data?.message ?? "Das hat nicht geklappt." };
+    // Better Auth antwortet beim Rate-Limit auf Englisch
+    if (res.status === 429) return { ok: false, status: 429, message: "Zu viele Versuche. Bitte warten Sie etwas und versuchen Sie es dann noch einmal." };
+    return { ok: false, status: res.status, message: data?.error?.message ?? data?.message ?? "Das hat nicht geklappt." };
   } catch {
-    return { ok: false, message: "Keine Verbindung zum Server." };
+    return { ok: false, status: 0, message: "Keine Verbindung zum Server." };
   }
 }

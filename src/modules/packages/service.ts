@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { balanceOf, LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
 import { notifyPackageRequested } from "@/modules/notifications/service";
+import { requiredText } from "@/lib/validation";
 import { STATUS_LABEL } from "./labels";
 
 // Stunden in Viertelstunden (z. B. 2.5), gespeichert als Minuten.
@@ -14,12 +15,12 @@ const hours = z
   .positive("Stunden müssen größer als 0 sein.")
   .max(1000)
   .refine((h) => Number.isInteger(h * 4), "Stunden nur in Viertelstunden.");
-const rateCents = z.number().int().positive("Stundensatz muss größer als 0 sein.");
+const rateCents = z.number().int().positive("Stundensatz muss größer als 0 sein.").max(1_000_000, "Höchstens 10.000 € pro Stunde.");
 
 export const requestInput = z.object({ hours });
 export const createInput = z.object({ hours, hourlyRateCents: rateCents });
 export const confirmInput = z.object({ hourlyRateCents: rateCents });
-export const rejectInput = z.object({ reason: z.string().trim().min(1, "Grund fehlt.").max(500) });
+export const rejectInput = z.object({ reason: requiredText("Grund fehlt.") });
 
 /** Kunde fragt ein Paket an (US-04). Das Guthaben ändert sich dadurch nicht. */
 export async function requestPackage(actor: Actor | null, raw: unknown) {
@@ -106,12 +107,18 @@ export async function markPaid(actor: Actor | null, packageId: string) {
   return row ?? noRowError(packageId);
 }
 
-export async function listPackages(companyId: string) {
+/** Nur intern: prüft keine Berechtigung, das machen die beiden Funktionen darunter. */
+async function packagesOf(companyId: string) {
   return db.select().from(pkg).where(eq(pkg.companyId, companyId)).orderBy(desc(pkg.requestedAt));
 }
 
-export function listMyPackages(actor: Actor | null) {
-  return listPackages(requireCustomer(actor));
+export async function listPackages(actor: Actor | null, companyId: string) {
+  requireAdmin(actor);
+  return packagesOf(companyId);
+}
+
+export async function listMyPackages(actor: Actor | null) {
+  return packagesOf(requireCustomer(actor));
 }
 
 /** Admin-Eingang: Pakete aller Firmen in einem Status, älteste zuerst */
@@ -132,5 +139,3 @@ export async function listByStatus(actor: Actor | null, status: "requested" | "o
     .where(eq(pkg.status, status))
     .orderBy(asc(pkg.requestedAt));
 }
-
-export const listRequests = (actor: Actor | null) => listByStatus(actor, "requested");

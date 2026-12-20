@@ -4,6 +4,8 @@ import { db, type Tx } from "@/db/client";
 import { company, workRequest } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
+import { calendarDay, quarterHours, requiredText } from "@/lib/validation";
+import { balanceSql } from "@/modules/companies/balance";
 import { notifyWorkRequested } from "@/modules/notifications/service";
 
 /**
@@ -11,19 +13,14 @@ import { notifyWorkRequested } from "@/modules/notifications/service";
  * Erledigt wird sie, wenn der Admin die tatsächliche Arbeit bucht (createBooking mit workRequestId).
  */
 export const workRequestInput = z.object({
-  description: z.string().trim().min(1, "Bitte beschreiben Sie kurz, was gemacht werden soll.").max(500),
-  wantedDate: z.iso.date({ message: "Datum im Format JJJJ-MM-TT angeben." }),
-  estimatedMinutes: z
-    .number()
-    .int()
-    .positive("Dauer muss größer als 0 sein.")
-    .max(24 * 60, "Höchstens 24 Stunden pro Anfrage.")
-    .multipleOf(15, "Dauer nur in 15-Minuten-Schritten."),
+  description: requiredText("Bitte beschreiben Sie kurz, was gemacht werden soll."),
+  wantedDate: calendarDay,
+  estimatedMinutes: quarterHours.max(24 * 60, "Höchstens 24 Stunden pro Anfrage."),
 });
 
-export const declineInput = z.object({ reason: z.string().trim().min(1, "Grund fehlt.").max(500) });
+export const declineInput = z.object({ reason: requiredText("Grund fehlt.") });
 
-/** Abgelehnte Anfragen sieht der Kunde noch zwei Wochen, danach nur noch im Verlauf der E-Mails */
+/** Abgelehnte Anfragen sieht der Kunde noch zwei Wochen */
 const SHOW_DECLINED_DAYS = 14;
 
 export async function createWorkRequest(actor: Actor | null, raw: unknown) {
@@ -69,8 +66,7 @@ export async function listOpenWorkRequests(actor: Actor | null, companyId?: stri
       createdAt: workRequest.createdAt,
       companyId: company.id,
       companyName: company.name,
-      // Guthaben der Firma, für die Vorschau beim Buchen (Tabellennamen ausdrücklich, siehe companies/service.ts)
-      balanceMinutes: sql<number>`coalesce((select sum(p.remaining_minutes) from package p where p.company_id = "company"."id" and p.status = 'paid'), 0)`.mapWith(Number),
+      balanceMinutes: balanceSql,
     })
     .from(workRequest)
     .innerJoin(company, eq(company.id, workRequest.companyId))
@@ -103,6 +99,17 @@ export async function completeWithBooking(tx: Tx, id: string, companyId: string,
     .where(and(eq(workRequest.id, id), eq(workRequest.companyId, companyId), eq(workRequest.status, "open")))
     .returning({ id: workRequest.id });
   if (!row) throw await closedOrMissing(id, tx);
+}
+
+/**
+ * Wird von cancelBooking in derselben Transaktion aufgerufen: Ohne gültige Buchung ist die Arbeit
+ * nicht abgerechnet. Die Anfrage ist wieder offen und kann richtig gebucht werden.
+ */
+export async function reopenAfterCancel(tx: Tx, bookingId: string) {
+  await tx
+    .update(workRequest)
+    .set({ status: "open", bookingId: null, closedAt: null })
+    .where(eq(workRequest.bookingId, bookingId));
 }
 
 async function closedOrMissing(id: string, q: Tx | typeof db = db) {

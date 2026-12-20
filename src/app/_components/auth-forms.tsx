@@ -15,7 +15,8 @@ export function LoginForm() {
     const res = await postJson("/api/auth/sign-in/email", { email: f.get("email"), password: f.get("password") });
     setBusy(false);
     // US-01: dieselbe Meldung, egal ob die E-Mail existiert
-    if (!res.ok) return setError("E-Mail oder Passwort ist falsch.");
+    // Rate-Limit, Serverfehler und fehlende Verbindung sind etwas anderes und verraten kein Konto
+    if (!res.ok) return setError(res.status === 429 || res.status === 0 || res.status >= 500 ? res.message : "E-Mail oder Passwort ist falsch.");
     router.replace("/");
     router.refresh();
   }
@@ -31,14 +32,17 @@ export function LoginForm() {
 
 export function ForgotPasswordForm() {
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    await postJson("/api/auth/request-password-reset", {
+    const res = await postJson("/api/auth/request-password-reset", {
       email: f.get("email"),
       redirectTo: `${window.location.origin}/passwort-setzen`,
     });
     // US-12: immer dieselbe Antwort, auch wenn es die E-Mail nicht gibt
+    // Fehler kommen nur vom Rate-Limit oder der Verbindung, sie verraten kein Konto.
+    if (!res.ok) return setError(res.message);
     setSent(true);
   }
   if (sent) return <div className="hint"><p><strong>Schauen Sie in Ihr Postfach</strong>Wenn es ein Konto mit dieser E-Mail gibt, ist der Link unterwegs. Er gilt 1 Stunde.</p></div>;
@@ -46,6 +50,7 @@ export function ForgotPasswordForm() {
     <form className="form" onSubmit={onSubmit}>
       <label className="field"><span>E-Mail</span><input name="email" type="email" autoComplete="email" required /></label>
       <button className="btn block">Link schicken</button>
+      {error && <p className="msg error" role="alert">{error}</p>}
     </form>
   );
 }

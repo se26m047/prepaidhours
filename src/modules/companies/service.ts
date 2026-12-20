@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
-import { company, pkg, user } from "@/db/schema";
+import { company, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireActor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
-import { sendPasswordSetupLink } from "@/modules/auth/password-links";
+import { sendInviteLink } from "@/modules/auth/password-links";
+import { assertId, requiredText } from "@/lib/validation";
+import { balanceSql } from "./balance";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
 
 export const createCustomerInput = z.object({
-  companyName: z.string().trim().min(1, "Firmenname fehlt.").max(200),
-  name: z.string().trim().min(1, "Name fehlt.").max(200),
+  companyName: requiredText("Firmenname fehlt.", 200),
+  name: requiredText("Name fehlt.", 200),
   email: z.email("Keine gültige E-Mail-Adresse.").transform((e) => e.toLowerCase()),
 });
 
@@ -40,7 +42,7 @@ export async function createCustomer(actor: Actor | null, raw: unknown) {
     if (isUniqueViolation(err)) throw new AppError("EMAIL_TAKEN", "Diese E-Mail-Adresse wird schon verwendet.");
     throw err;
   }
-  await sendPasswordSetupLink(input.email, "invite");
+  await sendInviteLink(created.userId, input.email);
   return created;
 }
 
@@ -49,12 +51,8 @@ export async function resendInvite(actor: Actor | null, userId: string) {
   requireAdmin(actor);
   const [u] = await db.select({ email: user.email, role: user.role }).from(user).where(eq(user.id, userId));
   if (!u || u.role !== "customer") throw new AppError("NOT_FOUND", "Kunde nicht gefunden.");
-  await sendPasswordSetupLink(u.email, "invite");
+  await sendInviteLink(userId, u.email);
 }
-
-// Spalten bewusst mit Tabellennamen: Drizzle lässt sie in einer Abfrage über nur eine Tabelle weg,
-// dann würde die Unterabfrage "company_id" = "id" innerhalb von package vergleichen.
-const balanceSql = sql<number>`coalesce((select sum(p.remaining_minutes) from ${pkg} p where p.company_id = "company"."id" and p.status = 'paid'), 0)`.mapWith(Number);
 
 export async function listCompanies(actor: Actor | null) {
   requireAdmin(actor);
@@ -72,6 +70,7 @@ export async function listLowBalance(actor: Actor | null) {
 
 export async function getCompany(actor: Actor | null, companyId: string) {
   requireAdmin(actor);
+  assertId(companyId);
   const [c] = await db
     .select({ id: company.id, name: company.name, balanceMinutes: balanceSql })
     .from(company)
