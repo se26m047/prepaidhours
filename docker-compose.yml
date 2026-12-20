@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: prepaidhours
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-prepaidhours}
       POSTGRES_DB: prepaidhours
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
     ports: ["127.0.0.1:5432:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U prepaidhours"]
