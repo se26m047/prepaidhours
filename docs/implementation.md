@@ -24,8 +24,10 @@ src/
     migrations/             SQL-Migrationen, 0001 enthält den Trigger, 0002 die Arbeitsanfragen
     seed.ts                 erster Admin, mit --demo die Muster GmbH
 tests/
-  unit/                     Aufteilung auf Pakete, Passwort-Hashing
-  integration/              Buchen, Stornieren, Statuswechsel, Guthaben je Firma, Arbeitsanfragen gegen PostgreSQL
+  unit/                     Aufteilung auf Pakete, Passwort-Hashing, Zeit und Datum
+  integration/              Services, API-Routen und Login gegen PostgreSQL
+  e2e/                      MVP-Ablauf und Qualitätsanforderungen im Browser (Playwright)
+  mutation/                 prüft mit eingebauten Fehlern, ob die Tests sie finden
 ```
 
 Die Regel aus ADR-001 gilt im Code: Seiten und API-Routen enthalten keine Geschäftslogik. Sie rufen eine Service-Funktion auf, und jede Service-Funktion prüft als Erstes mit `requireAdmin` oder `requireCustomer`, wer handelt. Die Firma eines Kunden kommt dabei immer aus der Session.
@@ -68,7 +70,7 @@ Dass die Sperre wirklich gebraucht wird, haben wir geprüft: Ohne `.for("update"
 - **Passwörter:** Argon2id über `@node-rs/argon2` (`modules/auth/password.ts`), ein Test prüft das Präfix `$argon2id$`.
 - **CSRF:** Jede schreibende Route prüft den `Origin`-Header und nimmt nur JSON an (`lib/api.ts`).
 - **Fremde Daten:** Kundenabfragen filtern nur mit der Firma aus der Session. Fremdschlüssel mit `company_id` verhindern, dass eine Buchung von einem Paket einer anderen Firma abbucht.
-- **Rate-Limit:** 5 Login-Versuche pro Minute, 3 Reset-Anfragen pro Stunde, gespeichert in der Datenbank.
+- **Rate-Limit:** 5 Login-Versuche pro Minute, 3 Reset-Anfragen pro Stunde, gespeichert in der Datenbank. Gezählt wird pro Besucher-Adresse, die Cloudflare im Header `cf-connecting-ip` mitschickt.
 - **Konfiguration:** nur aus Umgebungsvariablen (`lib/env.ts` prüft sie beim Start), keine Zugangsdaten im Code.
 
 ## Abweichungen von der Architektur
@@ -85,4 +87,10 @@ Dass die Sperre wirklich gebraucht wird, haben wir geprüft: Ohne `.for("update"
 
 - Jede Aktion, die etwas ändert (buchen, stornieren, ablehnen, Zahlung bestätigen, abmelden), öffnet zuerst ein Panel und wird dort bestätigt. Rückgängig machen gibt es nur für Buchungen (Storno).
 - Paketanfragen schicken die Mail an eine feste Adresse (`MAIL_ADMIN_TO`), nicht an alle Admins.
-- End-to-End-Tests mit Playwright und die Messung von NFA-03 (1000 Buchungen) folgen in Phase 4.
+- Wird genau während einer Buchung ein Paket bezahlt, kann eine spätere Warnung unter 2 h ausfallen. Das Guthaben bleibt richtig (R-09 in `docs/review.md`).
+- Es gibt keine Obergrenze für offene Anfragen pro Kunde (R-15).
+- Ob eine Einladung wirklich verschickt wurde, steht nur im Log. Der Admin kann sie jederzeit neu senden.
+
+## Änderungen in Phase 4
+
+Durch die Tests und das Code-Review sind Fehler aufgefallen und behoben worden. Was geändert wurde und warum, steht in `docs/review.md`, die Teststrategie und die Ergebnisse in `docs/testing.md`. Der Ablauf beim Buchen aus ADR-002 ist unverändert.

@@ -45,7 +45,6 @@ Danach als `admin@example.com` mit dem `SEED_ADMIN_PASSWORD` anmelden. Mit `--de
 LC_ALL=en_US.UTF-8 initdb -D .pgdata -U postgres --auth=trust
 LC_ALL=en_US.UTF-8 pg_ctl -D .pgdata -o "-p 5433" -l .pgdata/server.log start
 createdb -h localhost -p 5433 -U postgres prepaidhours
-createdb -h localhost -p 5433 -U postgres prepaidhours_test
 # in .env: DATABASE_URL=postgres://postgres@localhost:5433/prepaidhours
 ```
 
@@ -55,9 +54,20 @@ Ohne `LC_ALL` startet PostgreSQL auf macOS nicht („postmaster became multithre
 
 ```bash
 npm test                        # Unit- und Integrationstests
+npm run test:coverage           # dasselbe mit Testabdeckung
+npm run test:mutation           # baut Fehler ein und prüft, ob die Tests sie finden
+npx playwright install chromium # einmalig, Browser für die E2E-Tests
+npm run test:e2e                # Build und End-to-End-Tests
 ```
 
-Die Integrationstests laufen gegen eine echte PostgreSQL (`TEST_DATABASE_URL`, Standard `postgres://postgres@localhost:5433/prepaidhours_test`) und bauen das Schema dort vor jedem Lauf neu auf. Sie prüfen unter anderem den Test aus NFA-01: 10 gleichzeitige Buchungen zu je 1 h auf 5 h Guthaben, genau 5 gehen durch.
+Die Integrationstests laufen gegen eine echte PostgreSQL (`TEST_DATABASE_URL`, Standard `postgres://postgres@localhost:5433/prepaidhours_test`). Die Testdatenbanken werden vor jedem Lauf automatisch neu angelegt. Mit der Datenbank aus Docker (Port 5432) vorher setzen:
+
+```bash
+export TEST_DATABASE_URL=postgres://prepaidhours:prepaidhours@localhost:5432/prepaidhours_test
+export E2E_DATABASE_URL=postgres://prepaidhours:prepaidhours@localhost:5432/prepaidhours_e2e
+```
+
+Strategie und Ergebnisse stehen in `docs/testing.md`.
 
 ### Weitere Befehle
 
@@ -75,5 +85,7 @@ Die Integrationstests laufen gegen eine echte PostgreSQL (`TEST_DATABASE_URL`, S
 - `docs/hosting.md`: Hosting-Optionen, Kosten, Betrieb
 - `docs/adr/`: Architecture Decision Records (ADR-001 bis ADR-005)
 - `docs/implementation.md`: wie die Implementierung aufgebaut ist und wo sie von der Architektur abweicht
+- `docs/testing.md`: Teststrategie, Ergebnisse, Qualitätsmetriken, gefundene Fehler
+- `docs/review.md`: AI-Code-Review mit Bewertung jedes Befunds
 - `docs/PrepaidHours-Architektur.pdf`: Architektur und Diagramme als PDF zum Abgeben
 - `docs/ai-usage.md`: wie wir AI verwendet haben

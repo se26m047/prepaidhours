@@ -139,3 +139,10 @@ Beim Review der Architektur (siehe `docs/ai-usage.md`, Phase 2) sind zwei Lücke
 ## Änderungen in Phase 3
 
 Beim Test des Prototyps auf dem iPad ist eine Lücke aufgefallen: Der Kunde konnte Stunden kaufen, aber keine Arbeit anfordern. Das lief weiter über Telefon und E-Mail, also genau das, was PrepaidHours ersetzen soll. Neu: US-13 und FA-12. Gebucht wird weiterhin nur vom Admin, mit der tatsächlichen Dauer, damit nur geleistete Arbeit vom Guthaben abgeht (US-07, US-08 bleiben unverändert).
+
+## Änderungen in Phase 4
+
+Beim Ableiten der Testfälle ist aufgefallen, dass zwei Regeln nicht festgelegt waren:
+
+- **Was passiert mit einer erledigten Arbeitsanfrage, wenn ihre Buchung storniert wird?** Sie ist wieder offen und kann neu gebucht werden. Sonst wäre die Arbeit nicht abgerechnet, und niemand würde es sehen (US-10, US-13, FA-12).
+- **Sieht der Kunde eine abgelehnte Paketanfrage?** Ja, mit dem Grund, 30 Tage lang. Als „wartet auf Zahlung“ erscheint sie nicht mehr (US-04).

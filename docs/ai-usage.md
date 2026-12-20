@@ -139,3 +139,35 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 ## Fazit Phase 3
 
 Claude Code hat den größten Teil des Codes geschrieben. Den Unterschied haben die kleinen Schritte und die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen, das falsche Guthaben in den Listen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
+
+# Phase 4: Qualitätssicherung und Tests
+
+Auch hier haben wir Claude Code (Claude Opus 5.5) im Repository verwendet, diesmal in **drei getrennten Rollen**. Der Grund: Eine AI, die ihren eigenen Code prüft, übersieht leicht dieselben Dinge wie beim Schreiben.
+
+| Rolle | Durfte sehen | Auftrag | Ergebnis |
+|---|---|---|---|
+| Testfälle ableiten | nur `requirements.md` und `mvp.md` | Was muss eine richtige Umsetzung können? Auch Grenzwerte, Fehlerfälle, Gleichzeitigkeit | 64 Testfälle, 22 offene Fragen |
+| Code-Review | Code und Anforderungen, nicht diese Datei | fünf Aspekte systematisch prüfen, mit Beleg und Konfidenz | 18 Befunde, 5 ausgeschlossene Vermutungen |
+| Umsetzen | alles | Tests schreiben, Befunde nachprüfen, Fehler beheben | siehe `docs/testing.md` und `docs/review.md` |
+
+## 1. Testfälle generieren
+
+Prompt (gekürzt):
+> Leite Testfälle nur aus den Anforderungen ab. Öffne nichts anderes im Repository. Bevorzuge Fälle, die einen echten Fehler finden können, mit konkreten Zahlen und konkretem Ergebnis. Ist das Ergebnis aus den Anforderungen nicht entscheidbar, erfinde nichts, sondern schreibe es als offene Frage auf.
+
+Der letzte Satz war wichtig. Die 22 offenen Fragen zeigen, wo unsere Anforderungen ungenau sind. Ohne ihn hätte die AI die Lücken mit Annahmen gefüllt, und ein Test hätte eine Annahme geprüft.
+
+## 2. Was an den AI-Ergebnissen falsch oder unvollständig war
+
+- **27 grüne Tests, trotzdem Fehler.** Die Tests aus Phase 3 haben Login, API-Routen und Export gar nicht berührt. Die neuen Tests fanden im unveränderten Code sofort fünf Fehler.
+- **Das Review hat ein Problem ausgeschlossen, das es gibt** (Login-Limit hinter Cloudflare). Es hatte sich auf eine Annahme gestützt, die es selbst als ungeprüft markiert hatte.
+- **Nicht jeder Vorschlag passt.** Bei R-09 hätte der Vorschlag die Sperrlogik aus ADR-002 verändert, um eine seltene fehlende Erinnerungsmail zu verhindern. Das Risiko steht in keinem Verhältnis zum Nutzen.
+- **Auch die Korrekturen wurden geprüft:** Die Tests zu den Befunden liefen zuerst gegen den alten Code und mussten dort fehlschlagen.
+
+## 3. Wer prüft die Tests?
+
+In Phase 3 haben wir einmal von Hand die Zeilensperre entfernt, um zu sehen, ob der Test es merkt. Das macht jetzt `npm run test:mutation` für zwölf wichtige Stellen automatisch. Dieses Ergebnis sagt uns mehr als die Testabdeckung: Abdeckung zeigt, dass eine Zeile gelaufen ist, aber nicht, dass ein Fehler darin auffallen würde.
+
+## Fazit Phase 4
+
+Die AI hat in kurzer Zeit viele Tests und Befunde geliefert. Brauchbar wurden sie durch drei Dinge: getrennte Rollen, der Test gegen den alten Code und die Frage bei jedem Befund, ob er stimmt *und* ob er für unsere Kunden wichtig ist.
