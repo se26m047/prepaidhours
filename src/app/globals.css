@@ -66,7 +66,7 @@ button { font: inherit; }
 .page { max-width: 860px; margin: 0 auto; padding: 0 20px 80px; display: grid; gap: 16px; }
 .page > * { min-width: 0; }
 /* NFA-04: lange Wörter und Firmennamen umbrechen, statt die Seite breiter zu machen */
-.band h1, .band p, .pcard-top h2, .pcard-top h3, .pcard-sub, .row-sub { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
+.band h1, .band p, .pcard-top h2, .pcard-top h3, .pcard-sub, .row-sub { min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .band { margin: 0 calc(50% - 50vw); background: var(--accent); color: #fff; }
 .band-in { max-width: 860px; margin: 0 auto; padding: 18px 20px 92px; }
 .band h1 { margin: 0; font-size: 2.3rem; line-height: 1.1; letter-spacing: -0.02em; font-weight: 800; }
@@ -127,10 +127,9 @@ button { font: inherit; }
 .menu-item .icon { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
 .menu-item > svg { color: var(--faint); }
 
-/* summary strip: small cards, scroll sideways */
-.strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin: 0 -20px; padding: 2px 20px 6px; scrollbar-width: none; }
-.strip::-webkit-scrollbar { display: none; }
-.scard { scroll-snap-align: start; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 14px 16px; display: grid; gap: 4px; }
+/* Kennzahlen: immer alle sichtbar, 4 nebeneinander (Handy 2 x 2) oder 3 nebeneinander */
+.strip { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 12px; }
+.scard { align-content: start; min-width: 0; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 14px 16px; display: grid; gap: 4px; }
 .scard-label { color: var(--ink); font-weight: 500; }
 .scard-value { font-size: 1.6rem; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .scard-note { font-size: 0.88rem; color: var(--soft); }
@@ -190,6 +189,7 @@ a.row:hover .row-title { color: var(--accent); }
 .form { display: grid; gap: 16px; }
 
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.chips.many { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .chip { min-height: 52px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; cursor: pointer; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 
@@ -205,7 +205,7 @@ a.row:hover .row-title { color: var(--accent); }
 dialog.sheet { border: 0; padding: 0; width: min(520px, 100%); max-height: min(88vh, 760px); border-radius: 24px; background: var(--card); color: var(--text); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22); }
 dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blur(2px); }
 .sheet-head { display: flex; align-items: center; gap: 12px; padding: 20px 22px 4px; }
-.sheet-head h2 { margin: 0; flex: 1; font-size: 1.2rem; color: var(--ink); }
+.sheet-head h2 { outline: none; margin: 0; flex: 1; font-size: 1.2rem; color: var(--ink); }
 .sheet-body { padding: 14px 22px 24px; display: grid; gap: 16px; overflow: auto; }
 .sheet-sub { margin: 0; color: var(--soft); }
 .x { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--bg); color: var(--soft); cursor: pointer; font-size: 1.2rem; line-height: 1; }
@@ -214,7 +214,7 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 @media (max-width: 900px) {
   :root { --tabbar-h: calc(76px + env(safe-area-inset-bottom)); }
   .nav, .account { display: none; }
-  .tabbar { display: flex; position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; height: var(--tabbar-h); padding: 8px 12px env(safe-area-inset-bottom); background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); justify-content: space-around; }
+  .tabbar { display: flex; position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; height: var(--tabbar-h); padding: 8px 12px env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--line); justify-content: space-around; }
   .tab { flex: 1; max-width: 140px; display: grid; justify-items: center; align-content: start; gap: 3px; border: 0; background: none; color: var(--faint); font-size: 0.78rem; font-weight: 500; cursor: pointer; padding: 0; }
   .tab-pill { width: 64px; height: 34px; border-radius: 99px; display: grid; place-items: center; }
   .tab[aria-current="page"] { color: var(--accent); font-weight: 700; }
@@ -228,7 +228,13 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
   .band h1 { font-size: 2rem; }
   .card { padding: 6px 16px; }
   .card-foot, .row-link { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
-  .strip { margin: 0 -16px; padding: 2px 16px 6px; grid-auto-columns: 150px; scroll-padding-inline: 16px; }
+  .strip { grid-template-columns: repeat(var(--cols-phone), minmax(0, 1fr)); gap: 10px; }
+  .scard { padding: 12px; }
+  .scard-label { font-size: 0.9rem; }
+  .scard-value { font-size: 1.35rem; }
+  .scard-note { font-size: 0.8rem; }
+  .chips.many { gap: 6px; }
+  .chips.many .chip { padding: 0; font-size: 0.86rem; min-height: 46px; }
   .pcard-body { padding: 16px 18px 18px; }
   .pcard-foot { padding-left: 18px; }
   .hours { font-size: 2.8rem; }
@@ -249,3 +255,20 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 .how b { color: var(--ink); font-weight: 600; }
 .strip.lift { margin-top: -88px; }
 .pcard.lift { box-shadow: var(--shadow); }
+
+.linkish { justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
+.nowrap { white-space: nowrap; }
+
+/* ---------- Squircles: weiche Ecken wie bei iOS-Symbolen. Ältere Browser behalten runde Ecken. ---------- */
+@supports (corner-shape: squircle) {
+  .card, .pcard, .scard, .tile, .tile .icon, .menu-item .icon, .icon-circle, .avatar, .brand-mark, .auth-card, dialog.sheet,
+  .btn, .chip, .preview, .hint, .field input, .field textarea, .nav, .nav a, .tab-pill, .x { corner-shape: squircle; }
+  .card, .pcard, .tile, .auth-card, dialog.sheet { border-radius: 38px; }
+  .scard { border-radius: 32px; }
+  .btn, .chip, .preview, .hint, .field input, .field textarea { border-radius: 22px; }
+  .icon-circle, .menu-item .icon, .tile .icon, .avatar, .tab-pill, .x { border-radius: 50%; }
+  .brand-mark { border-radius: 14px; }
+}
+@supports (corner-shape: squircle) {
+  @media (max-width: 560px) { dialog.sheet { border-radius: 38px 38px 0 0; } }
+}

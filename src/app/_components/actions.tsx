@@ -39,7 +39,7 @@ function Tile({ icon, label, onClick, primary }: { icon: React.ReactNode; label:
 
 function Chips({ options, value, onChange, format }: { options: number[]; value: number | null; onChange: (v: number) => void; format: (v: number) => string }) {
   return (
-    <div className="chips" role="group">
+    <div className={`chips${options.length > 5 ? " many" : ""}`} role="group">
       {options.map((o) => (
         <button key={o} type="button" className="chip" aria-pressed={value === o} onClick={() => onChange(o)}>
           {format(o)}
@@ -141,6 +141,8 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
 }) {
   const [open, setOpen] = useState(false);
   const [minutes, setMinutes] = useState<number | null>(request?.estimatedMinutes ?? 60);
+  // Freies Feld erst auf Wunsch, oder wenn die angefragte Dauer keinen eigenen Knopf hat
+  const [otherDuration, setOtherDuration] = useState(request ? !DURATIONS.includes(request.estimatedMinutes) : false);
   const [description, setDescription] = useState(request?.description ?? "");
   const [date, setDate] = useState(() => (request && request.wantedDate <= localDate() ? request.wantedDate : localDate()));
   const a = useAction(() => { setOpen(false); setDescription(""); });
@@ -157,9 +159,11 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
           <div className="field"><span>Wie lange?</span>
             <Chips options={DURATIONS} value={minutes} onChange={setMinutes} format={fmt} />
           </div>
-          <label className="field"><span>Andere Dauer in Minuten (15er-Schritte)</span>
-            <input type="number" inputMode="numeric" min={15} step={15} value={minutes ?? ""} onChange={(e) => setMinutes(e.target.value ? Number(e.target.value) : null)} />
-          </label>
+          {otherDuration ? (
+            <label className="field"><span>Andere Dauer in Minuten (15er-Schritte)</span>
+              <input type="number" inputMode="numeric" min={15} step={15} value={minutes ?? ""} onChange={(e) => setMinutes(e.target.value ? Number(e.target.value) : null)} />
+            </label>
+          ) : <button type="button" className="linkish" onClick={() => setOtherDuration(true)}>Andere Dauer eingeben</button>}
           <label className="field"><span>Wann?</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </label>

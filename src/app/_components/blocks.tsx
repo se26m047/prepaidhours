@@ -27,10 +27,10 @@ export function Hours({ minutes, tone }: { minutes: number; tone?: "ok" | "low" 
   );
 }
 
-/** Kleine Kennzahlen, die waagrecht scrollen */
+/** Kleine Kennzahlen, immer alle sichtbar */
 export function Strip({ items, lift }: { items: { label: string; value: React.ReactNode; note?: React.ReactNode; tone?: "warn" | "ok" }[]; lift?: boolean }) {
   return (
-    <div className={`strip${lift ? " lift" : ""}`}>
+    <div className={`strip${lift ? " lift" : ""}`} style={{ "--cols": items.length, "--cols-phone": items.length === 4 ? 2 : items.length } as React.CSSProperties}>
       {items.map((i) => (
         <div className="scard" key={i.label}>
           <span className="scard-label">{i.label}</span>

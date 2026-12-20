@@ -12,7 +12,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
   const used = rows.filter((b) => !b.cancelledAt).reduce((s, b) => s + b.durationMinutes, 0);
   return (
     <>
-      <Band title="Verlauf" sub={total === 0 ? "Noch nichts gebucht." : `${total} Arbeiten, neueste zuerst · auf dieser Seite ${formatMinutes(used)}`} />
+      <Band title="Verlauf" sub={total === 0 ? "Noch nichts gebucht." : <>{total} {total === 1 ? "Arbeit" : "Arbeiten"}, neueste zuerst · <span className="nowrap">{formatMinutes(used)}</span> auf dieser Seite</>} />
       <section className="card lift">
         {rows.length === 0 ? (
           <div className="empty"><strong>Noch keine Arbeiten</strong>Hier steht später jede erledigte Arbeit mit Datum und Dauer.</div>
