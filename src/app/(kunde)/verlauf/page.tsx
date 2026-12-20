@@ -23,6 +23,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
                 <div className="row-main">
                   <div className="row-title">{b.description}</div>
                   <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
+                  {b.overrunReason && <div className="row-sub warn">länger als geschätzt: {b.overrunReason}</div>}
                 </div>
                 <span className={`amount${b.cancelledAt ? " struck" : " minus"}`}>{b.cancelledAt ? "" : "− "}{formatMinutes(b.durationMinutes)}</span>
               </div>

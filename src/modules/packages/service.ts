@@ -5,6 +5,8 @@ import { company, pkg } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { balanceOf, LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
+import { tellAdmins, tellCompany } from "@/modules/notifications/inbox";
+import { formatMinutes } from "@/lib/time";
 import { notifyPackageRequested } from "@/modules/notifications/service";
 import { requiredText } from "@/lib/validation";
 import { STATUS_LABEL } from "./labels";
@@ -26,12 +28,16 @@ export const rejectInput = z.object({ reason: requiredText("Grund fehlt.") });
 export async function requestPackage(actor: Actor | null, raw: unknown) {
   const companyId = requireCustomer(actor);
   const input = requestInput.parse(raw);
-  const [created] = await db
-    .insert(pkg)
-    .values({ companyId, status: "requested", totalMinutes: Math.round(input.hours * 60) })
-    .returning();
+  const { created, c } = await db.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(pkg)
+      .values({ companyId, status: "requested", totalMinutes: Math.round(input.hours * 60) })
+      .returning();
+    const [c] = await tx.select({ name: company.name }).from(company).where(eq(company.id, companyId));
+    await tellAdmins(tx, { title: `${c.name} möchte Stunden kaufen`, body: `${formatMinutes(created.totalMinutes)} angefragt. Bitte annehmen oder ablehnen.`, href: "/admin" });
+    return { created, c };
+  });
   // Nach dem Speichern: geht die Mail verloren, sieht der Admin die Anfrage trotzdem im Eingang.
-  const [c] = await db.select({ name: company.name }).from(company).where(eq(company.id, companyId));
   await notifyPackageRequested(c.name, created.totalMinutes);
   return created;
 }
@@ -68,11 +74,15 @@ async function noRowError(packageId: string): Promise<never> {
 export async function confirmPackage(actor: Actor | null, packageId: string, raw: unknown) {
   requireAdmin(actor);
   const { hourlyRateCents } = confirmInput.parse(raw);
-  const [row] = await db
-    .update(pkg)
-    .set({ status: "open", hourlyRateCents })
-    .where(and(eq(pkg.id, packageId), eq(pkg.status, "requested")))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [open] = await tx
+      .update(pkg)
+      .set({ status: "open", hourlyRateCents })
+      .where(and(eq(pkg.id, packageId), eq(pkg.status, "requested")))
+      .returning();
+    if (open) await tellCompany(tx, open.companyId, { title: "Stunden angenommen", body: `Die Rechnung über ${formatMinutes(open.totalMinutes)} kommt per E-Mail. Nach der Zahlung steht das Guthaben bereit.`, href: "/" });
+    return open;
+  });
   return row ?? noRowError(packageId);
 }
 
@@ -80,11 +90,15 @@ export async function confirmPackage(actor: Actor | null, packageId: string, raw
 export async function rejectPackage(actor: Actor | null, packageId: string, raw: unknown) {
   requireAdmin(actor);
   const { reason } = rejectInput.parse(raw);
-  const [row] = await db
-    .update(pkg)
-    .set({ status: "rejected", rejectReason: reason })
-    .where(and(eq(pkg.id, packageId), eq(pkg.status, "requested")))
-    .returning();
+  const row = await db.transaction(async (tx) => {
+    const [rejected] = await tx
+      .update(pkg)
+      .set({ status: "rejected", rejectReason: reason })
+      .where(and(eq(pkg.id, packageId), eq(pkg.status, "requested")))
+      .returning();
+    if (rejected) await tellCompany(tx, rejected.companyId, { title: "Stunden abgelehnt", body: `${formatMinutes(rejected.totalMinutes)}: ${reason}`, href: "/" });
+    return rejected;
+  });
   return row ?? noRowError(packageId);
 }
 
@@ -102,6 +116,7 @@ export async function markPaid(actor: Actor | null, packageId: string) {
     if ((await balanceOf(paid.companyId, tx)) >= LOW_BALANCE_MINUTES) {
       await tx.update(company).set({ lowBalanceWarnedAt: null }).where(eq(company.id, paid.companyId));
     }
+    await tellCompany(tx, paid.companyId, { title: "Zahlung eingegangen", body: `${formatMinutes(paid.totalMinutes)} stehen jetzt auf Ihrem Guthaben bereit.`, href: "/" });
     return paid;
   });
   return row ?? noRowError(packageId);

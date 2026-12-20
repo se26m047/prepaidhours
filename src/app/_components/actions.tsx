@@ -148,11 +148,13 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
   const a = useAction(() => { setOpen(false); setDescription(""); });
   const after = balanceMinutes - (minutes ?? 0);
   const tooMuch = minutes !== null && after < 0;
+  const over = request && minutes ? minutes - request.estimatedMinutes : 0;
+  const [overrunReason, setOverrunReason] = useState("");
   return (
     <>
       <Trigger as={as} primary icon={<ClockIcon />} label={label} onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle={request ? "Aus der Anfrage des Kunden übernommen. Tragen Sie die tatsächliche Dauer ein. Danach ist die Anfrage erledigt." : "Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst."}>
-        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes, ...(request ? { workRequestId: request.id } : {}) }); }}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes, ...(request ? { workRequestId: request.id } : {}), ...(over > 0 ? { overrunReason } : {}) }); }}>
           <label className="field"><span>Was wurde gemacht?</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Drucker eingerichtet" required maxLength={500} />
           </label>
@@ -167,10 +169,15 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
           <label className="field"><span>Wann?</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </label>
+          {over > 0 && (
+            <label className="field"><span className="warn">{fmt(over)} länger als geschätzt. Warum? Der Kunde sieht das.</span>
+              <input value={overrunReason} onChange={(e) => setOverrunReason(e.target.value)} placeholder="z. B. Daten mussten übertragen werden" required maxLength={500} />
+            </label>
+          )}
           <div className={`preview${tooMuch ? " bad" : ""}`}>
             <span>Danach übrig</span><b>{tooMuch ? "Guthaben reicht nicht" : fmt(after)}</b>
           </div>
-          <button className="btn block" disabled={!minutes || !description.trim() || tooMuch || a.busy}>
+          <button className="btn block" disabled={!minutes || !description.trim() || tooMuch || (over > 0 && !overrunReason.trim()) || a.busy}>
             {minutes ? `${fmt(minutes)} buchen` : "Dauer wählen"}
           </button>
           <ErrorText text={a.error} />
@@ -414,6 +421,25 @@ export function WorkRequestAction({ balanceMinutes, as = "link" }: { balanceMinu
             <ErrorText text={a.error} />
           </form>
         )}
+      </Sheet>
+    </>
+  );
+}
+
+/** US-13: Admin nimmt die Anfrage mit einem Termin an. Gebucht wird erst nach der Arbeit. */
+export function AcceptWorkRequestAction({ id, description, wantedDate }: { id: string; description: string; wantedDate: string }) {
+  const [open, setOpen] = useState(false);
+  const [plannedDate, setPlannedDate] = useState(() => (wantedDate < localDate() ? localDate() : wantedDate));
+  const a = useAction(() => setOpen(false));
+  return (
+    <>
+      <button className="btn small" onClick={() => setOpen(true)}>Annehmen</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Anfrage annehmen" subtitle={`„${description}“. Der Kunde bekommt eine Mitteilung mit dem Termin. Abgebucht wird erst, wenn Sie die Arbeit erledigt haben.`}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/work-requests/${id}/accept`, { plannedDate }); }}>
+          <label className="field"><span>Wann machen Sie es?</span><input type="date" value={plannedDate} onChange={(e) => setPlannedDate(e.target.value)} required /></label>
+          <button className="btn block" disabled={!plannedDate || a.busy}>Annehmen</button>
+          <ErrorText text={a.error} />
+        </form>
       </Sheet>
     </>
   );

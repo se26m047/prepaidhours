@@ -4,8 +4,9 @@ import { listLowBalance } from "@/modules/companies/service";
 import { listByStatus } from "@/modules/packages/service";
 import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { formatCents, formatDate, formatMinutes } from "@/lib/time";
-import { BookWorkAction, DeclineWorkRequestAction, PackageNextStep } from "../_components/actions";
-import { Band, Hours, Strip, WorkRequestCard } from "../_components/blocks";
+import { PackageNextStep } from "../_components/actions";
+import { AdminRequest } from "../_components/admin-request";
+import { Band, Hours, Strip } from "../_components/blocks";
 import { BoxIcon, ChevronIcon } from "../_components/icons";
 
 const invoice = (p: { hourlyRateCents: number | null; totalMinutes: number }) => ((p.hourlyRateCents ?? 0) * p.totalMinutes) / 60;
@@ -20,36 +21,25 @@ export default async function Today() {
     listLowBalance(actor),
   ]);
   const todo = jobs.length + requests.length + unpaid.length;
+  const fresh = jobs.filter((r) => r.status === "open").length;
+  const accepted = jobs.length - fresh;
   const work = [
     ...requests.map((p) => ({ ...p, sub: `möchte Stunden kaufen · angefragt am ${formatDate(p.requestedAt)}` })),
     ...unpaid.map((p) => ({ ...p, sub: `Rechnung über ${formatCents(invoice(p))} offen` })),
   ];
   return (
     <>
-      <Band title="Heute" sub={todo === 0 ? "Nichts zu erledigen. Alle Anfragen und Rechnungen sind bearbeitet." : `${todo} ${todo === 1 ? "Sache wartet" : "Sachen warten"} auf Ihre Entscheidung.`} />
+      <Band title="Heute" sub={todo === 0 ? "Nichts zu erledigen. Alle Anfragen und Rechnungen sind bearbeitet." : `${todo} ${todo === 1 ? "Sache" : "Sachen"} zu erledigen.`} />
 
       <Strip lift items={[
-        { label: "Arbeit angefragt", value: String(jobs.length), note: jobs.length ? "erledigen und buchen" : "keine", tone: jobs.length ? "warn" : "ok" },
+        { label: "Arbeit angefragt", value: String(fresh), note: fresh ? "bitte annehmen" : accepted ? `${accepted} angenommen` : "keine", tone: fresh ? "warn" : "ok" },
         { label: "Stunden angefragt", value: String(requests.length), note: requests.length ? "annehmen oder ablehnen" : "keine", tone: requests.length ? "warn" : "ok" },
         { label: "Rechnungen offen", value: String(unpaid.length), note: unpaid.length ? formatCents(unpaid.reduce((s, p) => s + invoice(p), 0)) : "alles bezahlt", tone: unpaid.length ? "warn" : "ok" },
         { label: "Wenig Guthaben", value: String(low.length), note: low.length ? "unter 2 Stunden" : "alle versorgt", tone: low.length ? "warn" : "ok" },
       ]} />
 
       <h2 className="section-title">Zu erledigen</h2>
-      {jobs.map((r) => (
-        <WorkRequestCard
-          key={r.id}
-          r={{ ...r, status: "open", declineReason: null }}
-          title={<Link href={`/admin/firmen/${r.companyId}`}>{r.companyName}</Link>}
-          foot={<>
-            <span className="foot-label">Arbeitsanfrage</span>
-            <div className="foot-actions">
-              <DeclineWorkRequestAction id={r.id} description={r.description} />
-              <BookWorkAction as="small" label="Erledigt, buchen" companyId={r.companyId} balanceMinutes={r.balanceMinutes} request={r} />
-            </div>
-          </>}
-        />
-      ))}
+      {[...jobs].sort((a, b) => Number(a.status !== "open") - Number(b.status !== "open")).map((r) => <AdminRequest key={r.id} r={r} linkCompany />)}
 
       {jobs.length === 0 && work.length === 0 ? (
         <section className="card"><div className="empty"><strong>Alles erledigt</strong>Wenn ein Kunde Arbeit anfragt oder Stunden nachkauft, erscheint das hier, mit dem nächsten Schritt direkt in der Karte.</div></section>

@@ -85,28 +85,42 @@ test("MVP-Ablauf aus docs/mvp.md, Schritt 1 bis 6", async ({ browser }) => {
   });
 });
 
-test("US-13: Kunde fragt Arbeit an, Admin bucht die tatsächliche Dauer", async ({ browser }) => {
-  const companyId = await makeCompany("Muster GmbH", 300);
+test("US-13: anfragen, annehmen, erledigen: erst am Ende sinkt das Guthaben", async ({ browser }) => {
+  const companyId = await makeCompany("Muster GmbH", 600);
   const kunde = await loginAs(browser, (await makeUser("customer", companyId)).email);
   const admin = await loginAs(browser, (await makeUser("admin")).email);
 
   await kunde.getByRole("button", { name: "Arbeit anfragen" }).click();
   await kunde.getByLabel("Was soll gemacht werden?").fill("Laptop einrichten");
   await kunde.getByRole("button", { name: "1:30 h", exact: true }).click();
-  await expect(kunde.getByText("3:30 h")).toBeVisible(); // geschätzter Rest
+  await expect(kunde.getByText("8:30 h")).toBeVisible(); // geschätzter Rest
   await kunde.getByRole("button", { name: "Anfrage senden" }).click();
   await kunde.getByRole("button", { name: "Fertig" }).click();
   await expect(kunde.getByRole("heading", { name: "Arbeit angefragt" })).toBeVisible();
-  await expect(balance(kunde)).toHaveAttribute("aria-label", "5:00 h");
 
-  await admin.reload();
+  await admin.goto("/admin/anfragen");
+  await expect(admin.getByRole("link", { name: "Mitteilungen, 1 neu" })).toBeVisible();
+  await expect(admin.getByRole("button", { name: "Erledigt, buchen" })).toHaveCount(0); // erst annehmen
+  await admin.getByRole("button", { name: "Annehmen" }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "Annehmen" }).click();
+  await expect(admin.getByRole("heading", { name: "Angenommen" })).toBeVisible();
+
+  await kunde.goto("/anfragen");
+  await expect(kunde.getByRole("heading", { name: "Arbeit angenommen" })).toBeVisible();
+  await kunde.goto("/");
+  await expect(balance(kunde)).toHaveAttribute("aria-label", "10:00 h");
+
   await admin.getByRole("button", { name: "Erledigt, buchen" }).click();
   await expect(admin.getByLabel("Was wurde gemacht?")).toHaveValue("Laptop einrichten");
-  await admin.getByRole("button", { name: "2:00 h", exact: true }).click();
-  await admin.getByRole("button", { name: "2:00 h buchen" }).click();
-  await expect(admin.getByText("Alles erledigt")).toBeVisible();
+  await admin.getByRole("button", { name: "3:00 h", exact: true }).click();
+  await expect(admin.getByRole("button", { name: "3:00 h buchen" })).toBeDisabled(); // länger als geschätzt: Grund fehlt
+  await admin.getByLabel(/1:30 h länger als geschätzt/).fill("Daten übertragen");
+  await admin.getByRole("button", { name: "3:00 h buchen" }).click();
+  await expect(admin.getByText("Keine offenen Anfragen")).toBeVisible();
 
   await kunde.reload();
-  await expect(balance(kunde)).toHaveAttribute("aria-label", "3:00 h");
-  await expect(kunde.getByRole("heading", { name: "Arbeit angefragt" })).toHaveCount(0);
+  await expect(balance(kunde)).toHaveAttribute("aria-label", "7:00 h");
+  await kunde.getByRole("link", { name: "Mitteilungen, 2 neu" }).click();
+  await expect(kunde.getByText(/Geschätzt waren 1:30 h: Daten übertragen/)).toBeVisible();
+  await expect(kunde.getByRole("link", { name: "Mitteilungen", exact: true })).toBeVisible(); // gelesen
 });

@@ -14,3 +14,5 @@ export const UsersIcon = () => (<svg {...base}><circle cx="9" cy="8" r="4" /><pa
 export const InboxIcon = () => (<svg {...base}><path d="M3 13h5l1 3h6l1-3h5" /><path d="M5 5h14l2 8v6H3v-6z" /></svg>);
 export const UserIcon = () => (<svg {...base}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>);
 export const MoreIcon = () => (<svg {...base}><circle cx="12" cy="12" r="9.5" /><path d="M8 12h.01M12 12h.01M16 12h.01" strokeWidth={3} /></svg>);
+export const BellIcon = () => (<svg {...base}><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /></svg>);
+export const WrenchIcon = () => (<svg {...base}><path d="M14.5 6.5a4.5 4.5 0 0 1 5.6-1.4l-3 3 .8 2 2 .8 3-3a4.5 4.5 0 0 1-6 5.600L8 21.400a2 2 0 0 1-3-3l8-8.900a4.500 4.500 0 0 1 1.500-3z" transform="translate(-1.500 -.5)" /></svg>);

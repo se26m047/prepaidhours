@@ -6,7 +6,7 @@ import { listMyPackages } from "@/modules/packages/service";
 import { listMyWorkRequests } from "@/modules/work-requests/service";
 import { formatDate, formatMinutes } from "@/lib/time";
 import { MoreMenu, RequestPackageAction, WorkRequestAction } from "../_components/actions";
-import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, recentlyRejected, splitPackages, Strip, usedMinutes, WorkRequestCard } from "../_components/blocks";
+import { BalanceCard, Band, PackageCard, PackageSteps, PaidList, purchasedOfActive, recentlyRejected, splitPackages, Strip, usedMinutes, WorkRequestCard, WorkSteps } from "../_components/blocks";
 import { ChevronIcon, DownloadIcon, ListIcon } from "../_components/icons";
 
 // US-02 Guthaben, US-03 letzte Arbeiten, US-04 nachkaufen: alles auf einer Seite
@@ -18,7 +18,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const rejected = packages.filter(recentlyRejected);
   const pending = active.filter((p) => p.status !== "paid");
   const paid = active.filter((p) => p.status === "paid");
-  const openRequests = requests.filter((r) => r.status === "open");
+  const openRequests = requests.filter((r) => r.status !== "declined");
   return (
     <>
       <Band kicker={company.name} title="Übersicht" sub="Ihr Stundenkonto für IT-Arbeiten" />
@@ -49,7 +49,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {(pending.length > 0 || rejected.length > 0 || requests.length > 0) && (
         <>
           <h2 className="section-title">Unterwegs</h2>
-          {requests.map((r) => <WorkRequestCard key={r.id} r={r} />)}
+          {requests.map((r) => <WorkRequestCard key={r.id} r={r} foot={r.status === "declined" ? undefined : <WorkSteps status={r.status} />} />)}
           {[...pending, ...rejected].map((p) => <PackageCard key={p.id} p={p} audience="kunde" foot={<PackageSteps status={p.status} />} />)}
         </>
       )}
@@ -72,6 +72,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 <div className="row-main">
                   <div className="row-title">{b.description}</div>
                   <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
+                  {b.overrunReason && <div className="row-sub warn">länger als geschätzt: {b.overrunReason}</div>}
                 </div>
                 <span className={`amount${b.cancelledAt ? " struck" : " minus"}`}>{b.cancelledAt ? "" : "− "}{formatMinutes(b.durationMinutes)}</span>
               </div>

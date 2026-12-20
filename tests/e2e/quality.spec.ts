@@ -24,7 +24,7 @@ test("NFA-02: ohne Login und als Kunde gibt es keinen Zugriff auf fremde Seiten"
     await expect(page).toHaveURL(/\/login$/);
   }
   const kunde = await loginAs(browser, (await makeUser("customer", a)).email);
-  for (const url of ["/admin", "/admin/firmen", `/admin/firmen/${b}`]) {
+  for (const url of ["/admin", "/admin/anfragen", "/admin/mitteilungen", "/admin/firmen", `/admin/firmen/${b}`]) {
     const res = await kunde.goto(url);
     expect(await res!.text()).not.toContain("Geheime Firma B");
     await expect(kunde).not.toHaveURL(/admin/);
@@ -80,8 +80,8 @@ test("NFA-04: bei 360 px Breite scrollt keine Seite seitlich", async ({ browser 
   await sql`insert into package (company_id, status, total_minutes) values (${c}, 'requested', 600)`;
 
   for (const [email, urls] of [
-    [k.email, ["/", "/verlauf", "/paket-anfragen", "/konto"]],
-    [a.email, ["/admin", "/admin/firmen", `/admin/firmen/${c}`, "/admin/konto"]],
+    [k.email, ["/", "/anfragen", "/verlauf", "/mitteilungen", "/paket-anfragen", "/konto"]],
+    [a.email, ["/admin", "/admin/anfragen", "/admin/mitteilungen", "/admin/firmen", `/admin/firmen/${c}`, "/admin/konto"]],
   ] as const) {
     const page = await loginAs(browser, email);
     await page.setViewportSize({ width: 360, height: 740 });

@@ -11,6 +11,7 @@ import { POST as confirmRoute } from "@/app/api/admin/packages/[id]/confirm/rout
 import { POST as paidRoute } from "@/app/api/admin/packages/[id]/mark-paid/route";
 import { POST as rejectRoute } from "@/app/api/admin/packages/[id]/reject/route";
 import { POST as inviteRoute } from "@/app/api/admin/users/[id]/resend-invite/route";
+import { POST as acceptRoute } from "@/app/api/admin/work-requests/[id]/accept/route";
 import { POST as declineRoute } from "@/app/api/admin/work-requests/[id]/decline/route";
 import { GET as csvRoute } from "@/app/api/me/bookings.csv/route";
 import { POST as requestRoute } from "@/app/api/me/packages/route";
@@ -37,6 +38,7 @@ const ADMIN_ROUTES = [
   ["Buchung stornieren", cancelRoute, { reason: "x" }],
   ["Einladung senden", inviteRoute, {}],
   ["Anfrage ablehnen", declineRoute, { reason: "x" }],
+  ["Anfrage annehmen", acceptRoute, { plannedDate: "2026-12-10" }],
 ] as const;
 
 describe("Berechtigung über die API (FA-02, NFA-02)", () => {

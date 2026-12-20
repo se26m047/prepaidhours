@@ -7,8 +7,9 @@ import { listPackages } from "@/modules/packages/service";
 import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { AppError } from "@/lib/errors";
 import { formatDate, formatMinutes, parsePage } from "@/lib/time";
-import { BookWorkAction, CancelBookingAction, DeclineWorkRequestAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
-import { BalanceCard, Band, PackageCard, packageSubtitle, Pager, PaidList, purchasedOfActive, splitPackages, WorkRequestCard } from "../../../_components/blocks";
+import { BookWorkAction, CancelBookingAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
+import { AdminRequest } from "../../../_components/admin-request";
+import { BalanceCard, Band, PackageCard, packageSubtitle, Pager, PaidList, purchasedOfActive, splitPackages } from "../../../_components/blocks";
 
 export default async function CompanyDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seite?: string }> }) {
   const actor = await pageActor("admin");
@@ -46,15 +47,7 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
       />
 
       {open.length + jobs.length > 0 && <h2 className="section-title">Zu erledigen</h2>}
-      {jobs.map((r) => (
-        <WorkRequestCard key={r.id} r={{ ...r, status: "open", declineReason: null }} foot={<>
-          <span className="foot-label">Arbeitsanfrage</span>
-          <div className="foot-actions">
-            <DeclineWorkRequestAction id={r.id} description={r.description} />
-            <BookWorkAction as="small" label="Erledigt, buchen" companyId={id} balanceMinutes={company.balanceMinutes} request={r} />
-          </div>
-        </>} />
-      ))}
+      {jobs.map((r) => <AdminRequest key={r.id} r={r} />)}
       {open.map((p) => (
         <PackageCard key={p.id} p={p} audience="admin" foot={<>
           <span className="foot-label">{p.status === "requested" ? "Neue Anfrage" : "Wartet auf Zahlung"}</span>
@@ -76,6 +69,7 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
                 <div className="row-main">
                   <div className="row-title">{b.description}</div>
                   <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
+                  {b.overrunReason && <div className="row-sub warn">länger als geschätzt: {b.overrunReason}</div>}
                 </div>
                 <span className={`amount${b.cancelledAt ? " struck" : " minus"}`}>{b.cancelledAt ? "" : "− "}{formatMinutes(b.durationMinutes)}</span>
                 {!b.cancelledAt && <CancelBookingAction id={b.id} label={`${b.description}, ${formatMinutes(b.durationMinutes)}`} />}

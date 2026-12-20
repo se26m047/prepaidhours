@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HomeIcon, InboxIcon, ListIcon, UserIcon, UsersIcon } from "./icons";
+import { Bell } from "./notifications";
+import { WrenchIcon, HomeIcon, InboxIcon, ListIcon, UserIcon, UsersIcon } from "./icons";
 
-const ICONS = { home: HomeIcon, list: ListIcon, inbox: InboxIcon, users: UsersIcon, user: UserIcon };
+const ICONS = { home: HomeIcon, list: ListIcon, inbox: InboxIcon, users: UsersIcon, user: UserIcon, wrench: WrenchIcon };
 type NavLink = { href: string; label: string; icon: keyof typeof ICONS };
 
 /**
@@ -12,7 +13,7 @@ type NavLink = { href: string; label: string; icon: keyof typeof ICONS };
  * Handy und Tablet: Bereiche und Konto als Leiste unten.
  * Abmelden liegt auf der Konto-Seite und wird dort bestätigt.
  */
-export function Header({ links, who, account }: { links: NavLink[]; who: string; account: string }) {
+export function Header({ links, who, account, inbox, unread }: { links: NavLink[]; who: string; account: string; inbox: string; unread: number }) {
   const path = usePathname();
   const active = (href: string) => (href === "/" || href === "/admin" ? path === href : path.startsWith(href));
   const tabs: NavLink[] = [...links, { href: account, label: "Konto", icon: "user" }];
@@ -26,6 +27,7 @@ export function Header({ links, who, account }: { links: NavLink[]; who: string;
               <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>{l.label}</Link>
             ))}
           </nav>
+          <Bell href={inbox} initial={unread} />
           <Link href={account} className="account" aria-current={active(account) ? "page" : undefined}>
             <span className="avatar" aria-hidden>{who.slice(0, 1).toUpperCase()}</span>
             <span className="account-name">{who}</span>

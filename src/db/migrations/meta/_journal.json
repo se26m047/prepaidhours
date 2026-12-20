@@ -22,6 +22,13 @@
       "when": 1796842356528,
       "tag": "0002_work_request",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797766693700,
+      "tag": "0003_requests_and_notifications",
+      "breakpoints": true
     }
   ]
 }

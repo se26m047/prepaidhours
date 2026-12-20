@@ -20,6 +20,11 @@ export function formatDate(value: string | Date): string {
   return new Intl.DateTimeFormat("de-AT", { day: "2-digit", month: "2-digit", year: "numeric", timeZone }).format(d);
 }
 
+/** Zeitpunkt mit Uhrzeit in Wiener Zeit, z. B. „20.12.2026, 14:05“ */
+export function formatDateTime(value: Date): string {
+  return `${formatDate(value)}, ${new Intl.DateTimeFormat("de-AT", { hour: "2-digit", minute: "2-digit", timeZone: TIME_ZONE }).format(value)}`;
+}
+
 /** Heutiger Tag in Wien als JJJJ-MM-TT, mit offsetDays = 1 der morgige */
 export function today(offsetDays = 0, now = new Date()): string {
   const d = new Date(now.toLocaleDateString("sv-SE", { timeZone: TIME_ZONE }));

@@ -214,6 +214,7 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 @media (max-width: 900px) {
   :root { --tabbar-h: calc(76px + env(safe-area-inset-bottom)); }
   .nav, .account { display: none; }
+  .bell { margin-left: auto; }
   .tabbar { display: flex; position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; height: var(--tabbar-h); padding: 8px 12px env(safe-area-inset-bottom); background: #fff; border-top: 1px solid var(--line); justify-content: space-around; }
   .tab { flex: 1; max-width: 140px; display: grid; justify-items: center; align-content: start; gap: 3px; border: 0; background: none; color: var(--faint); font-size: 0.78rem; font-weight: 500; cursor: pointer; padding: 0; }
   .tab-pill { width: 64px; height: 34px; border-radius: 99px; display: grid; place-items: center; }
@@ -258,6 +259,20 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 
 .linkish { justify-self: start; padding: 6px 0; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; cursor: pointer; }
 .nowrap { white-space: nowrap; }
+
+/* ---------- Mitteilungen ---------- */
+.bell { position: relative; width: 44px; height: 44px; display: grid; place-items: center; color: #fff; border-radius: 50%; }
+.bell[aria-current="page"] { background: rgba(255, 255, 255, 0.18); }
+.bell-count { position: absolute; top: 2px; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #fff; color: var(--accent); font-size: 0.75rem; font-weight: 800; line-height: 20px; text-align: center; }
+.dot { flex: none; align-self: start; margin-top: 8px; width: 10px; height: 10px; border-radius: 50%; }
+.dot.new { background: var(--accent-2); }
+.row-sub.time { color: var(--faint); margin-top: 2px; }
+.row-sub.warn, .field > span.warn { color: var(--warn); }
+.card-foot.plain { border-top: 0; padding-top: 14px; padding-bottom: 14px; }
+.card-foot.plain .btn { width: 100%; }
+.group { display: grid; gap: 14px; min-width: 0; }
+.group.lift { margin-top: -84px; }
+.group.lift .section-title { color: #fff; margin-top: 0; }
 
 /* ---------- Squircles: weiche Ecken wie bei iOS-Symbolen. Ältere Browser behalten runde Ecken. ---------- */
 @supports (corner-shape: squircle) {

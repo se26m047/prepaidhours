@@ -144,5 +144,20 @@ Beim Test des Prototyps auf dem iPad ist eine Lücke aufgefallen: Der Kunde konn
 
 Beim Ableiten der Testfälle ist aufgefallen, dass zwei Regeln nicht festgelegt waren:
 
-- **Was passiert mit einer erledigten Arbeitsanfrage, wenn ihre Buchung storniert wird?** Sie ist wieder offen und kann neu gebucht werden. Sonst wäre die Arbeit nicht abgerechnet, und niemand würde es sehen (US-10, US-13, FA-12).
+- **Was passiert mit einer erledigten Arbeitsanfrage, wenn ihre Buchung storniert wird?** Sie ist wieder angenommen und kann neu gebucht werden. Sonst wäre die Arbeit nicht abgerechnet, und niemand würde es sehen (US-10, US-13, FA-12).
 - **Sieht der Kunde eine abgelehnte Paketanfrage?** Ja, mit dem Grund, 30 Tage lang. Als „wartet auf Zahlung“ erscheint sie nicht mehr (US-04).
+
+Beim Ausprobieren der App von Hand sind danach drei Lücken aufgefallen, die kein automatischer Test finden konnte, weil die Anforderung selbst gefehlt hat:
+
+- **Der Schritt „annehmen“ fehlte (US-13).** Neuer Ablauf: Der Kunde fragt an, der Admin nimmt mit einem Termin an, die Arbeit wird gemacht, und erst danach wird die tatsächliche Dauer gebucht. Ohne Annahme kann eine Anfrage nicht gebucht werden.
+- **Länger als geschätzt (US-13).** Eine Anfrage über 1:30 h konnte ohne Hinweis mit 3:00 h gebucht werden. Jetzt muss der Admin begründen, warum es länger gedauert hat. Der Kunde sieht die geschätzte Dauer, die gebuchte Dauer und den Grund.
+- **Niemand erfährt, dass etwas passiert ist.** Neu ist US-14.
+
+### US-14 Mitteilungen (Should)
+Als Kunde und als Admin möchte ich in der App sehen, wenn sich etwas getan hat, damit ich nicht selbst nachschauen muss.
+
+Akzeptanzkriterien:
+- Eine Glocke zeigt auf jeder Seite, wie viele Mitteilungen neu sind.
+- Der Admin bekommt eine Mitteilung, wenn ein Kunde Arbeit oder Stunden anfragt.
+- Der Kunde bekommt eine Mitteilung, wenn eine Anfrage angenommen oder abgelehnt, Arbeit gebucht oder storniert, eine Zahlung eingegangen oder das Guthaben knapp ist.
+- Jeder sieht nur seine eigenen Mitteilungen. Wer die Liste öffnet, hat sie gelesen.

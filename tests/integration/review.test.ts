@@ -5,7 +5,7 @@ import { verification, workRequest } from "@/db/schema";
 import { balanceOf, cancelBooking, createBooking, listBookings } from "@/modules/bookings/service";
 import { resendInvite } from "@/modules/companies/service";
 import { listPackages } from "@/modules/packages/service";
-import { createWorkRequest, listMyWorkRequests, listOpenWorkRequests } from "@/modules/work-requests/service";
+import { acceptWorkRequest, createWorkRequest, listMyWorkRequests, listOpenWorkRequests } from "@/modules/work-requests/service";
 import { authCall, captureMails, makeLogin, tokenFrom } from "../api";
 import { makeAdmin, makeCustomer, paidPackage, resetDb } from "../helpers";
 
@@ -19,17 +19,18 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("Review-Befunde", () => {
-  it("R-03: wird die Buchung storniert, ist die Arbeitsanfrage wieder offen und kann neu gebucht werden", async () => {
+  it("R-03: wird die Buchung storniert, ist die Arbeitsanfrage wieder angenommen und kann neu gebucht werden", async () => {
     const admin = await makeAdmin();
     const kunde = await makeCustomer();
     await paidPackage(kunde.companyId, 300);
     const r = await createWorkRequest(kunde, { description: "Drucker", wantedDate: "2026-12-09", estimatedMinutes: 60 });
-    const buchen = (durationMinutes: number) => createBooking(admin, kunde.companyId, { workDate: "2026-12-09", description: "Drucker", durationMinutes, workRequestId: r.id });
+    await acceptWorkRequest(admin, r.id, { plannedDate: "2026-12-09" });
+    const buchen = (durationMinutes: number) => createBooking(admin, kunde.companyId, { workDate: "2026-12-09", description: "Drucker", durationMinutes, workRequestId: r.id, overrunReason: "Test" });
 
     const { booking: falsch } = await buchen(240);
     await cancelBooking(admin, falsch.id, { reason: "falsche Dauer" });
     expect((await listOpenWorkRequests(admin)).map((x) => x.id)).toEqual([r.id]);
-    expect((await listMyWorkRequests(kunde)).map((x) => x.status)).toEqual(["open"]);
+    expect((await listMyWorkRequests(kunde)).map((x) => x.status)).toEqual(["accepted"]);
 
     const { booking: richtig } = await buchen(60);
     const [row] = await db.select().from(workRequest).where(eq(workRequest.id, r.id));

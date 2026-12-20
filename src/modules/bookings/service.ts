@@ -4,6 +4,7 @@ import { db, type Tx } from "@/db/client";
 import { booking, bookingAllocation, company, pkg, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
+import { tellCompany } from "@/modules/notifications/inbox";
 import { notifyLowBalance } from "@/modules/notifications/service";
 import { completeWithBooking, reopenAfterCancel } from "@/modules/work-requests/service";
 import { allocate } from "./allocate";
@@ -19,6 +20,8 @@ export const bookingInput = z.object({
   durationMinutes: quarterHours,
   // US-13: diese Buchung erledigt eine Arbeitsanfrage des Kunden
   workRequestId: z.uuid().optional(),
+  // Pflicht, wenn länger gebucht wird, als der Kunde in der Anfrage geschätzt hat
+  overrunReason: requiredText("Grund fehlt.").optional(),
 });
 export type BookingInput = z.infer<typeof bookingInput>;
 
@@ -47,7 +50,7 @@ async function assertCompanyExists(tx: Tx, companyId: string) {
  */
 export async function createBooking(actor: Actor | null, companyId: string, raw: unknown) {
   const admin = requireAdmin(actor);
-  const { workRequestId, ...input } = bookingInput.parse(raw);
+  const { workRequestId, overrunReason, ...input } = bookingInput.parse(raw);
 
   const result = await db.transaction(async (tx) => {
     await assertCompanyExists(tx, companyId);
@@ -73,7 +76,17 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
       .values({ companyId, createdBy: admin.userId, ...input })
       .returning();
 
-    if (workRequestId) await completeWithBooking(tx, workRequestId, companyId, created.id);
+    let overrun = "";
+    if (workRequestId) {
+      const { estimatedMinutes } = await completeWithBooking(tx, workRequestId, companyId, created.id);
+      if (input.durationMinutes > estimatedMinutes) {
+        if (!overrunReason) {
+          throw new AppError("VALIDATION_ERROR", `Das ist länger als geschätzt (${formatMinutes(estimatedMinutes)}). Bitte schreiben Sie dem Kunden, warum.`);
+        }
+        await tx.update(booking).set({ overrunReason }).where(eq(booking.id, created.id));
+        overrun = ` Geschätzt waren ${formatMinutes(estimatedMinutes)}: ${overrunReason}`;
+      }
+    }
 
     for (const a of plan.allocations) {
       await tx
@@ -86,6 +99,12 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
     const available = packages.reduce((s, p) => s + p.remainingMinutes, 0);
     const newBalance = available - input.durationMinutes;
 
+    await tellCompany(tx, companyId, {
+      title: "Arbeit erledigt",
+      body: `${input.description}: ${formatMinutes(input.durationMinutes)} abgebucht, noch ${formatMinutes(newBalance)} übrig.${overrun}`,
+      href: "/verlauf",
+    });
+
     // US-09: Warnflag in derselben Transaktion setzen. Nur wer es setzt, verschickt die Mail.
     let warn = false;
     if (newBalance < LOW_BALANCE_MINUTES) {
@@ -95,6 +114,7 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
         .where(and(eq(company.id, companyId), isNull(company.lowBalanceWarnedAt)))
         .returning({ id: company.id });
       warn = flagged.length > 0;
+      if (warn) await tellCompany(tx, companyId, { title: "Ihr Guthaben wird knapp", body: `Nur noch ${formatMinutes(newBalance)} übrig. Am besten jetzt Stunden nachkaufen.`, href: "/paket-anfragen" });
     }
     return { booking: created, balanceMinutes: newBalance, warn };
   });
@@ -153,6 +173,11 @@ export async function cancelBooking(actor: Actor | null, bookingId: string, raw:
     if (balance >= LOW_BALANCE_MINUTES) {
       await tx.update(company).set({ lowBalanceWarnedAt: null }).where(eq(company.id, cancelled.companyId));
     }
+    await tellCompany(tx, cancelled.companyId, {
+      title: "Buchung storniert",
+      body: `${cancelled.description}: ${formatMinutes(cancelled.durationMinutes)} zurück auf Ihrem Guthaben. Grund: ${reason}`,
+      href: "/verlauf",
+    });
     return { booking: cancelled, balanceMinutes: balance };
   });
 }

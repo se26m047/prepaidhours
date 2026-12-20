@@ -84,6 +84,8 @@ export const booking = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
+    // US-13: Begründung, wenn länger gebucht wurde als in der Arbeitsanfrage geschätzt
+    overrunReason: text("overrun_reason"),
   },
   (t) => [
     unique("booking_id_company_uq").on(t.id, t.companyId),
@@ -126,12 +128,13 @@ export const bookingAllocation = pgTable(
   ],
 );
 
-export const WORK_REQUEST_STATUS = ["open", "done", "declined"] as const;
+export const WORK_REQUEST_STATUS = ["open", "accepted", "done", "declined"] as const;
 export type WorkRequestStatus = (typeof WORK_REQUEST_STATUS)[number];
 
 /**
  * US-13: Der Kunde fragt Arbeit an (was, wann, ungefähr wie lange). Gebucht wird weiterhin
  * nur vom Admin, mit der tatsächlichen Dauer. Erledigt = genau eine Buchung derselben Firma.
+ * Ablauf: angefragt (open) → angenommen mit Termin (accepted) → erledigt und gebucht (done).
  */
 export const workRequest = pgTable(
   "work_request",
@@ -149,6 +152,7 @@ export const workRequest = pgTable(
     status: text("status").$type<WorkRequestStatus>().notNull().default("open"),
     bookingId: uuid("booking_id"),
     declineReason: text("decline_reason"),
+    plannedDate: date("planned_date", { mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
@@ -162,13 +166,31 @@ export const workRequest = pgTable(
       columns: [t.bookingId, t.companyId],
       foreignColumns: [booking.id, booking.companyId],
     }),
-    check("work_request_status_ck", sql`${t.status} in ('open', 'done', 'declined')`),
+    check("work_request_status_ck", sql`${t.status} in ('open', 'accepted', 'done', 'declined')`),
     check("work_request_estimate_ck", sql`${t.estimatedMinutes} > 0 and ${t.estimatedMinutes} % 15 = 0`),
     check("work_request_description_ck", sql`length(trim(${t.description})) > 0`),
     check("work_request_done_ck", sql`(${t.status} = 'done') = (${t.bookingId} is not null)`),
     check("work_request_declined_ck", sql`(${t.status} = 'declined') = (${t.declineReason} is not null)`),
-    check("work_request_closed_ck", sql`(${t.status} = 'open') = (${t.closedAt} is null)`),
+    check("work_request_closed_ck", sql`(${t.status} in ('open', 'accepted')) = (${t.closedAt} is null)`),
+    check("work_request_planned_ck", sql`${t.status} <> 'accepted' or ${t.plannedDate} is not null`),
   ],
+);
+
+/** US-14: Mitteilungen in der App, eine Zeile je Empfänger */
+export const notification = pgTable(
+  "notification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    href: text("href").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("notification_user_created_idx").on(t.userId, t.createdAt.desc())],
 );
 
 // ---------------------------------------------------------------------------

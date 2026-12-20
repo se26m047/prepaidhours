@@ -189,7 +189,44 @@ export function Pager({ page, total, pageSize, href }: { page: number; total: nu
   );
 }
 
-type WorkReq = { id: string; description: string; wantedDate: string; estimatedMinutes: number; status: "open" | "done" | "declined"; declineReason: string | null };
+type WorkReq = { id: string; description: string; wantedDate: string; plannedDate: string | null; estimatedMinutes: number; status: "open" | "accepted" | "done" | "declined"; declineReason?: string | null };
+
+/** Wo eine Arbeitsanfrage steht: Angefragt → Angenommen → Erledigt */
+export function WorkSteps({ status }: { status: WorkReq["status"] }) {
+  const now = status === "open" ? 0 : status === "accepted" ? 1 : 2;
+  return (
+    <span className="steps">
+      {["Angefragt", "Angenommen", "Erledigt"].map((l, i) => (
+        <span key={l} className={i < now ? "done" : i === now ? "now" : ""}>{i > 0 && "→ "}{l}</span>
+      ))}
+    </span>
+  );
+}
+
+type ClosedReq = { id: string; companyName: string; description: string; status: string; estimatedMinutes: number; declineReason: string | null; closedAt: Date | null; bookedMinutes: number | null; overrunReason: string | null };
+
+/** Abgeschlossene Anfragen: geschätzt und tatsächlich gebucht nebeneinander */
+export function ClosedRequests({ items, showCompany }: { items: ClosedReq[]; showCompany?: boolean }) {
+  return (
+    <section className="card">
+      <div className="rows">
+        {items.map((r) => (
+          <div className="row" key={r.id}>
+            <div className="row-main">
+              <div className="row-title">{r.description}</div>
+              <div className="row-sub">
+                {showCompany && `${r.companyName} · `}
+                {r.status === "declined" ? `abgelehnt: ${r.declineReason}` : `erledigt am ${formatDate(r.closedAt!)} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
+              </div>
+              {r.overrunReason && <div className="row-sub warn">länger als geschätzt: {r.overrunReason}</div>}
+            </div>
+            {r.bookedMinutes !== null && <span className="amount">{formatMinutes(r.bookedMinutes)}</span>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /** „Heute“, „Morgen“ oder das Datum */
 export function dayLabel(date: string) {
@@ -202,15 +239,15 @@ export function dayLabel(date: string) {
 export function WorkRequestCard({ r, title, foot }: { r: WorkReq; title?: React.ReactNode; foot?: React.ReactNode }) {
   const declined = r.status === "declined";
   return (
-    <article className={`pcard ${declined ? "rejected" : "requested"}`}>
+    <article className={`pcard ${declined ? "rejected" : r.status === "accepted" ? "paid" : "requested"}`}>
       <div className="pcard-body">
         <div className="pcard-top">
-          <h3>{title ?? (declined ? "Anfrage abgelehnt" : "Arbeit angefragt")}</h3>
+          <h3>{title ?? (declined ? "Anfrage abgelehnt" : r.status === "accepted" ? "Arbeit angenommen" : "Arbeit angefragt")}</h3>
           <span className="icon-circle"><ListIcon /></span>
         </div>
         <div className="row-title">{r.description}</div>
         <p className="pcard-sub">
-          {declined ? `abgelehnt: ${r.declineReason}` : `gewünscht ${dayLabel(r.wantedDate)} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
+          {declined ? `abgelehnt: ${r.declineReason}` : `${r.status === "accepted" ? `geplant ${dayLabel(r.plannedDate!)}` : `gewünscht ${dayLabel(r.wantedDate)}`} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
         </p>
       </div>
       {foot && <div className="pcard-foot">{foot}</div>}
