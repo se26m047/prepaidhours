@@ -5,6 +5,8 @@ import { booking, company, workRequest } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireActor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { calendarDay, quarterHours, requiredText } from "@/lib/validation";
+import { lockCompany } from "@/modules/companies/lock";
+import { assertRequestLimit } from "@/modules/companies/request-limit";
 import { balanceSql } from "@/modules/companies/balance";
 import { tellAdmins, tellCompany } from "@/modules/notifications/inbox";
 import { formatDate, formatMinutes } from "@/lib/time";
@@ -35,11 +37,12 @@ export async function createWorkRequest(actor: Actor | null, raw: unknown) {
   const companyId = requireCustomer(actor);
   const input = workRequestInput.parse(raw);
   const { created, c } = await db.transaction(async (tx) => {
+    const c = await lockCompany(tx, companyId);
+    await assertRequestLimit(tx, companyId, "work");
     const [created] = await tx
       .insert(workRequest)
       .values({ companyId, requestedBy: actor!.userId, ...input })
       .returning();
-    const [c] = await tx.select({ name: company.name }).from(company).where(eq(company.id, companyId));
     await tellAdmins(tx, {
       title: `${c.name} fragt Arbeit an`,
       body: `${created.description}, gewünscht am ${formatDate(created.wantedDate)}, geschätzt ${formatMinutes(created.estimatedMinutes)}`,

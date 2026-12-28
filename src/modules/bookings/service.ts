@@ -4,6 +4,7 @@ import { db, type Tx } from "@/db/client";
 import { booking, bookingAllocation, company, pkg, user } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
+import { lockCompany } from "@/modules/companies/lock";
 import { tellCompany } from "@/modules/notifications/inbox";
 import { notifyLowBalance } from "@/modules/notifications/service";
 import { completeWithBooking, reopenAfterCancel } from "@/modules/work-requests/service";
@@ -36,16 +37,12 @@ export async function balanceOf(companyId: string, q: Tx | typeof db = db): Prom
   return row?.total ?? 0;
 }
 
-async function assertCompanyExists(tx: Tx, companyId: string) {
-  const [c] = await tx.select({ id: company.id }).from(company).where(eq(company.id, companyId));
-  if (!c) throw new AppError("NOT_FOUND", "Firma nicht gefunden.");
-}
-
 /**
  * Bucht Arbeitszeit (US-07, US-08). Alles in EINER Transaktion (ADR-002):
- * 1. bezahlte Pakete mit Rest sperren (FOR UPDATE), älteste zuerst
- * 2. reicht die Summe nicht: ganze Buchung ablehnen
- * 3. sonst Buchung speichern und Minuten auf die Pakete verteilen
+ * 1. Firma sperren, damit gleichzeitige Zahlungen und Stornos warten
+ * 2. bezahlte Pakete mit Rest sperren (FOR UPDATE), älteste zuerst
+ * 3. reicht die Summe nicht: ganze Buchung ablehnen
+ * 4. sonst Buchung speichern und Minuten auf die Pakete verteilen
  * Der CHECK auf remaining_minutes ist die zweite Sicherung, falls hier ein Fehler wäre.
  */
 export async function createBooking(actor: Actor | null, companyId: string, raw: unknown) {
@@ -53,7 +50,7 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
   const { workRequestId, overrunReason, ...input } = bookingInput.parse(raw);
 
   const result = await db.transaction(async (tx) => {
-    await assertCompanyExists(tx, companyId);
+    await lockCompany(tx, companyId);
 
     const packages = await tx
       .select({ id: pkg.id, remainingMinutes: pkg.remainingMinutes })
@@ -136,16 +133,16 @@ export async function cancelBooking(actor: Actor | null, bookingId: string, raw:
   const { reason } = cancelInput.parse(raw);
 
   return db.transaction(async (tx) => {
+    const [found] = await tx.select({ companyId: booking.companyId }).from(booking).where(eq(booking.id, bookingId));
+    if (!found) throw new AppError("NOT_FOUND", "Buchung nicht gefunden.");
+    await lockCompany(tx, found.companyId);
+
     const [cancelled] = await tx
       .update(booking)
       .set({ cancelledAt: sql`now()`, cancelReason: reason })
       .where(and(eq(booking.id, bookingId), isNull(booking.cancelledAt)))
       .returning();
-    if (!cancelled) {
-      const [exists] = await tx.select({ id: booking.id }).from(booking).where(eq(booking.id, bookingId));
-      if (!exists) throw new AppError("NOT_FOUND", "Buchung nicht gefunden.");
-      throw new AppError("INVALID_STATUS", "Die Buchung ist schon storniert.");
-    }
+    if (!cancelled) throw new AppError("INVALID_STATUS", "Die Buchung ist schon storniert.");
 
     await reopenAfterCancel(tx, bookingId);
 

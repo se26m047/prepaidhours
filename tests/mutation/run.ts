@@ -13,7 +13,7 @@ import { TEST_DATABASE_URL } from "../test-env";
 type Mutation = { name: string; file: string; from: string; to: string; test: string };
 
 const MUTATIONS: Mutation[] = [
-  { name: "NFA-01: Zeilensperre beim Buchen entfernt", file: "src/modules/bookings/service.ts", from: '.orderBy(asc(pkg.paidAt), asc(pkg.id))\n      .for("update");\n\n    const plan', to: ".orderBy(asc(pkg.paidAt), asc(pkg.id));\n\n    const plan", test: "bookings" },
+  { name: "NFA-01: Sperren beim Buchen entfernt", file: "src/modules/bookings/service.ts", from: "    await lockCompany(tx, companyId);\n\n    const packages = await tx\n      .select({ id: pkg.id, remainingMinutes: pkg.remainingMinutes })\n      .from(pkg)\n      .where(and(eq(pkg.companyId, companyId), eq(pkg.status, \"paid\"), gt(pkg.remainingMinutes, 0)))\n      .orderBy(asc(pkg.paidAt), asc(pkg.id))\n      .for(\"update\");", to: "\n    const packages = await tx\n      .select({ id: pkg.id, remainingMinutes: pkg.remainingMinutes })\n      .from(pkg)\n      .where(and(eq(pkg.companyId, companyId), eq(pkg.status, \"paid\"), gt(pkg.remainingMinutes, 0)))\n      .orderBy(asc(pkg.paidAt), asc(pkg.id));", test: "bookings" },
   { name: "US-08: genau aufgebrauchtes Guthaben wird abgelehnt", file: "src/modules/bookings/allocate.ts", from: "available < durationMinutes", to: "available <= durationMinutes", test: "allocate" },
   { name: "FA-07: neuestes Paket zuerst", file: "src/modules/bookings/service.ts", from: '.orderBy(asc(pkg.paidAt), asc(pkg.id))\n      .for("update");\n\n    const plan', to: '.orderBy(desc(pkg.paidAt), asc(pkg.id))\n      .for("update");\n\n    const plan', test: "bookings" },
   { name: "US-09: Warnung schon bei genau 2:00 h", file: "src/modules/bookings/service.ts", from: "newBalance < LOW_BALANCE_MINUTES", to: "newBalance <= LOW_BALANCE_MINUTES", test: "rules" },
@@ -25,6 +25,8 @@ const MUTATIONS: Mutation[] = [
   { name: "US-05: Einladung gilt 47 statt 48 Stunden", file: "src/modules/auth/auth.ts", from: "INVITE_TTL_SECONDS = 48 *", to: "INVITE_TTL_SECONDS = 47 *", test: "auth" },
   { name: "US-13: Storno öffnet die Anfrage nicht wieder", file: "src/modules/bookings/service.ts", from: "    await reopenAfterCancel(tx, bookingId);\n", to: "", test: "review" },
   { name: "FA-02: Export ohne Formelschutz", file: "src/app/api/me/bookings.csv/route.ts", from: '? "\'" : ""', to: '? "" : ""', test: "api" },
+  { name: "R-09: Zahlung wartet nicht auf eine laufende Buchung", file: "src/modules/companies/lock.ts", from: '.for("no key update")', to: "", test: "limits" },
+  { name: "R-15: keine Obergrenze für Anfragen", file: "src/modules/companies/request-limit.ts", from: "n >= MAX_REQUESTS_PER_HOUR", to: "n < 0", test: "limits" },
 ];
 
 const PARALLEL = 3;

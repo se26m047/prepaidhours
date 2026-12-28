@@ -5,6 +5,8 @@ import { company, pkg } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor";
 import { balanceOf, LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
+import { lockCompany } from "@/modules/companies/lock";
+import { assertRequestLimit } from "@/modules/companies/request-limit";
 import { tellAdmins, tellCompany } from "@/modules/notifications/inbox";
 import { formatMinutes } from "@/lib/time";
 import { notifyPackageRequested } from "@/modules/notifications/service";
@@ -29,11 +31,12 @@ export async function requestPackage(actor: Actor | null, raw: unknown) {
   const companyId = requireCustomer(actor);
   const input = requestInput.parse(raw);
   const { created, c } = await db.transaction(async (tx) => {
+    const c = await lockCompany(tx, companyId);
+    await assertRequestLimit(tx, companyId, "package");
     const [created] = await tx
       .insert(pkg)
       .values({ companyId, status: "requested", totalMinutes: Math.round(input.hours * 60) })
       .returning();
-    const [c] = await tx.select({ name: company.name }).from(company).where(eq(company.id, companyId));
     await tellAdmins(tx, { title: `${c.name} möchte Stunden kaufen`, body: `${formatMinutes(created.totalMinutes)} angefragt. Bitte annehmen oder ablehnen.`, href: "/admin" });
     return { created, c };
   });
@@ -106,6 +109,9 @@ export async function rejectPackage(actor: Actor | null, packageId: string, raw:
 export async function markPaid(actor: Actor | null, packageId: string) {
   requireAdmin(actor);
   const row = await db.transaction(async (tx) => {
+    const [found] = await tx.select({ companyId: pkg.companyId }).from(pkg).where(eq(pkg.id, packageId));
+    if (!found) return null;
+    await lockCompany(tx, found.companyId);
     const [paid] = await tx
       .update(pkg)
       .set({ status: "paid", remainingMinutes: sql`${pkg.totalMinutes}`, paidAt: sql`now()` })
