@@ -70,8 +70,8 @@ flowchart TB
     mail["📧 E-Mail-Dienst<br/>(Brevo)"]
     buchhaltung["Buchhaltungsprogramm<br/>des Dienstleisters<br/>(nicht angebunden)"]
 
-    kunde -- "sieht Guthaben und Verlauf,<br/>fragt Pakete an" --> php
-    admin -- "legt Kunden und Pakete an,<br/>bucht Arbeitszeit" --> php
+    kunde -- "sieht Guthaben und Verlauf,<br/>fragt Pakete und Arbeit an" --> php
+    admin -- "legt Kunden und Pakete an,<br/>nimmt Arbeit an, bucht Arbeitszeit" --> php
     php -- "verschickt Einladungen, Reset-Links,<br/>Paketanfragen, Warnungen" --> mail
     mail -- "E-Mail" --> kunde
     mail -- "E-Mail" --> admin
@@ -118,28 +118,31 @@ flowchart LR
 
     subgraph module["Module (Service-Schicht)"]
         guard["Berechtigung<br/>requireAdmin()<br/>requireCustomer() → companyId"]
-        firmen["firmen<br/>Kunden anlegen,<br/>Einladung senden"]
-        pakete["pakete<br/>anfragen, bestätigen,<br/>bezahlt, ablehnen"]
-        buchungen["buchungen<br/>buchen, aufteilen,<br/>stornieren"]
-        mails["benachrichtigungen<br/>E-Mails"]
+        firmen["companies<br/>Kunden anlegen,<br/>Einladung senden"]
+        pakete["packages<br/>anfragen, bestätigen,<br/>bezahlt, ablehnen"]
+        buchungen["bookings<br/>buchen, aufteilen,<br/>stornieren"]
+        anfragen["work-requests<br/>Arbeit anfragen,<br/>annehmen, ablehnen"]
+        mails["notifications<br/>E-Mails und<br/>Mitteilungen in der App"]
     end
 
     db[("PostgreSQL")]
 
-    pages --> firmen & pakete & buchungen
-    api --> firmen & pakete & buchungen
-    firmen & pakete & buchungen --> guard
+    pages --> firmen & pakete & buchungen & anfragen
+    api --> firmen & pakete & buchungen & anfragen
+    firmen & pakete & buchungen & anfragen --> guard
     authh --> db
     firmen --> mails
     pakete --> mails
     buchungen --> mails
-    firmen & pakete & buchungen --> db
+    anfragen --> mails
+    buchungen -- "prüft die Freigabe" --> anfragen
+    firmen & pakete & buchungen & anfragen & mails --> db
 ```
 
 Regeln für die Module:
 
 - **Seiten lesen, API-Routen schreiben.** Seiten rufen auf dem Server Lese-Funktionen der Services auf. Alles, was Daten ändert, läuft über genau eine API-Route. So gibt es für jede Änderung genau eine Tür.
-- **Die Berechtigung wird im Service geprüft, nicht in der Middleware.** Jede Service-Funktion bekommt die Session und ruft als Erstes `requireAdmin(session)` oder `requireCustomer(session)` auf. Letzteres gibt die `companyId` aus der Session zurück, und nur mit dieser wird gefiltert, nie mit einer ID aus der URL (NFA-02). Eine Next.js-Middleware leitet nur nicht eingeloggte Benutzer auf die Login-Seite um. Sie ist keine Sicherheitsgrenze, weil eine falsch konfigurierte Middleware sonst Daten freigeben könnte.
+- **Die Berechtigung wird im Service geprüft, nicht in der Middleware.** Jede Service-Funktion bekommt die Session und ruft als Erstes `requireAdmin(session)` oder `requireCustomer(session)` auf. Letzteres gibt die `companyId` aus der Session zurück, und nur mit dieser wird gefiltert, nie mit einer ID aus der URL (NFA-02). Die Layouts der Seiten leiten nicht eingeloggte Benutzer nur auf die Login-Seite um. Das ist keine Sicherheitsgrenze, die Prüfung im Service gilt immer.
 - **Keine Geschäftslogik in Seiten und Routen.** Sie prüfen die Eingabe (Zod), rufen einen Service auf und zeigen das Ergebnis.
 - **E-Mails werden nach dem Commit verschickt.** Schlägt der Versand fehl, wird das geloggt. Die Daten sind trotzdem gespeichert, und der Admin sieht offene Anfragen in seinem Eingang. Eine verlorene Einladung kann er neu schicken.
 
@@ -152,6 +155,10 @@ erDiagram
     COMPANY ||--o{ USER : "hat"
     COMPANY ||--o{ PACKAGE : "hat"
     COMPANY ||--o{ BOOKING : "hat"
+    COMPANY ||--o{ WORK_REQUEST : "fragt an"
+    WORK_REQUEST |o--o{ BOOKING : "wird gebucht mit"
+    WORK_REQUEST ||--o{ WORK_REQUEST_EXTRA : "zusätzliche Zeit"
+    USER ||--o{ NOTIFICATION : "bekommt"
     USER ||--o{ SESSION : "hat"
     USER ||--|| ACCOUNT : "Passwort"
     BOOKING ||--|{ BOOKING_ALLOCATION : "wird aufgeteilt in"
@@ -167,6 +174,7 @@ erDiagram
         text id PK
         uuid company_id FK "null bei Admins"
         text role "admin | customer"
+        timestamptz invite_failed_at "US-05, Einladung nicht verschickt"
         text name
         text email UK
         timestamptz created_at
@@ -198,6 +206,9 @@ erDiagram
         text reject_reason
         timestamptz requested_at
         timestamptz paid_at "bestimmt die Reihenfolge beim Abbuchen"
+        date expires_on "24 Monate nach Zahlung, US-15"
+        text extension_reason "Grund der letzten Verlängerung"
+        int expiry_notice "letzter Hinweis: 90, 30 oder 0"
     }
     BOOKING {
         uuid id PK
@@ -209,12 +220,42 @@ erDiagram
         timestamptz created_at
         timestamptz cancelled_at "US-10"
         text cancel_reason
+        uuid work_request_id FK "US-13, null ohne Anfrage"
     }
     BOOKING_ALLOCATION {
         uuid booking_id PK, FK
         uuid package_id PK, FK
         uuid company_id FK "muss zu Buchung und Paket passen"
         int minutes "größer 0"
+    }
+    WORK_REQUEST {
+        uuid id PK
+        uuid company_id FK
+        text requested_by FK
+        text description
+        date wanted_date "Wunschtermin"
+        int estimated_minutes "Vielfaches von 15"
+        text status "open | accepted | done | declined"
+        date planned_date "Pflicht ab accepted"
+        text decline_reason "nur bei declined"
+    }
+    WORK_REQUEST_EXTRA {
+        uuid id PK
+        uuid work_request_id FK
+        uuid company_id FK
+        int minutes "Vielfaches von 15"
+        text reason
+        text status "proposed | approved | declined"
+        timestamptz decided_at "null = Kunde muss entscheiden"
+    }
+    NOTIFICATION {
+        uuid id PK
+        text user_id FK
+        text title
+        text body
+        text href
+        timestamptz created_at
+        timestamptz read_at "null = neu"
     }
 ```
 
@@ -239,7 +280,23 @@ stateDiagram-v2
     rejected --> [*]
 ```
 
-Nur `paid` zählt zum Guthaben (FA-03). Andere Übergänge gibt es nicht. Zum Beispiel kann ein bezahltes Paket nicht noch einmal bezahlt werden.
+Nur `paid` zählt zum Guthaben (FA-03), und nur bis zum Ablaufdatum (US-15). Verfallen ist kein eigener Status: Jede Abfrage vergleicht `expires_on` mit dem heutigen Tag in Wien. So stimmt das Guthaben auch, wenn der tägliche Job einmal nicht läuft, und eine Verlängerung wirkt sofort. Andere Übergänge gibt es nicht. Zum Beispiel kann ein bezahltes Paket nicht noch einmal bezahlt werden.
+
+### Status einer Arbeitsanfrage (US-13)
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: Kunde fragt Arbeit an
+    open --> accepted: Admin nimmt mit Termin an
+    open --> declined: Admin lehnt ab, mit Grund
+    accepted --> declined: Admin lehnt doch ab, mit Grund
+    accepted --> accepted: Admin bucht einen Teil
+    accepted --> done: Admin bucht und die Arbeit ist fertig
+    done --> accepted: Storno, oder Kunde gibt zusätzliche Zeit frei
+    declined --> [*]
+```
+
+Nur die Buchung ändert das Guthaben, nie die Anfrage. Gebucht werden kann höchstens die freigegebene Zeit: die Schätzung des Kunden plus jede zusätzliche Zeit, der er zugestimmt hat (`work_request_extra`). Geprüft wird das in der Buchungstransaktion, während die Firma gesperrt ist. Zwei gleichzeitige Buchungen können die Freigabe also nicht zusammen überschreiten.
 
 ### Regeln, die die Datenbank selbst prüft
 
@@ -254,6 +311,9 @@ Was die Datenbank prüfen kann, prüft sie. Dann kann auch ein Fehler in unserem
 | `CHECK ((role = 'admin') = (company_id IS NULL))` | Admins gehören zu keiner Firma, Kunden zu genau einer |
 | `UNIQUE (lower(email))` | Keine E-Mail doppelt (US-05) |
 | Fremdschlüssel `(package_id, company_id)` und `(booking_id, company_id)` auf `booking_allocation` | Eine Buchung kann nie von einem Paket einer anderen Firma abbuchen (FA-02) |
+| Fremdschlüssel `(work_request_id, company_id)` auf `booking` und `work_request_extra` | Buchung und zusätzliche Zeit gehören immer zu einer Anfrage der eigenen Firma (FA-12) |
+| Eindeutiger Index auf `work_request_extra`, nur für `proposed` | Pro Arbeit ist höchstens eine Frage an den Kunden offen (US-13) |
+| `CHECK ((status = 'paid') = (expires_on IS NOT NULL))` | Jedes bezahlte Paket hat ein Ablaufdatum (US-15) |
 | Trigger `package_rate_locked` | Blockiert jede Änderung von `hourly_rate_cents`, sobald das Paket nicht mehr `requested` ist (US-06) |
 | Index `booking (company_id, work_date DESC)` | Verlauf schnell (NFA-03) |
 | Index `package (company_id, status, paid_at, id)` | Abbuchen in der richtigen Reihenfolge |
@@ -268,7 +328,7 @@ Das ist der Kern. Alles passiert in **einer** Datenbank-Transaktion:
 sequenceDiagram
     actor Admin
     participant API as API-Route<br/>POST /api/admin/companies/:id/bookings
-    participant S as buchungen.service
+    participant S as bookings/service
     participant DB as PostgreSQL
 
     Admin->>API: Datum, Beschreibung, 75 min
@@ -276,6 +336,7 @@ sequenceDiagram
     API->>S: book(session, companyId, 75 min, ...)
     S->>S: requireAdmin(session)
     S->>DB: BEGIN
+    S->>DB: Firma sperren (FOR NO KEY UPDATE)
     S->>DB: SELECT bezahlte Pakete mit Rest > 0<br/>ORDER BY paid_at, id FOR UPDATE
     Note over DB: Zeilen sind gesperrt.<br/>Ein zweiter Admin wartet hier,<br/>bis die Transaktion fertig ist.
     alt Summe Rest < 75
@@ -297,7 +358,7 @@ sequenceDiagram
 
 Zwei Sicherungen gegen das Überbuchen:
 
-1. **Zeilensperre (`FOR UPDATE`):** Zwei gleichzeitige Buchungen für dieselbe Firma laufen nacheinander. Die zweite sieht schon das reduzierte Guthaben.
+1. **Zeilensperren (Firma, dann Pakete):** Zwei gleichzeitige Buchungen für dieselbe Firma laufen nacheinander. Die zweite sieht schon das reduzierte Guthaben.
 2. **`CHECK`-Constraint:** Würde trotzdem ein Paket unter 0 fallen (z. B. durch einen Fehler in unserem Code), bricht die Datenbank die ganze Transaktion ab.
 
 ### Statuswechsel nur einmal: bezahlt, bestätigt, abgelehnt, storniert
@@ -326,6 +387,7 @@ Beim Stornieren werden in derselben Transaktion die Minuten über `booking_alloc
   `UPDATE company SET low_balance_warned_at = now() WHERE id = $1 AND low_balance_warned_at IS NULL RETURNING id`.
   Nur wenn eine Zeile zurückkommt, wird nach dem Commit die E-Mail verschickt. So geht sie auch bei gleichzeitigen Buchungen genau einmal raus.
 - **Zurücksetzen** auf `NULL`, wenn das Guthaben wieder auf 120 Minuten oder mehr steigt, also bei `mark-paid` oder einer Stornierung. Danach kann wieder gewarnt werden.
+- **Gleichzeitige Zahlung:** Buchen, Stornieren und Bezahlen sperren zuerst die Firma und laufen nacheinander. So rechnet die Warnung immer mit dem aktuellen Guthaben.
 - Eine Firma, die schon mit weniger als 2 h startet, wird bei ihrer ersten Buchung gewarnt.
 
 ### Einladung und Passwort-Reset (US-05, US-12)
@@ -357,19 +419,27 @@ Selbst registrieren ist abgeschaltet (`disableSignUp`). Kunden legt nur der Admi
 | Methode | Pfad | Zweck | Story |
 |---|---|---|---|
 | POST | `/api/me/packages` | Paket anfragen `{ hours }` | US-04 |
+| POST | `/api/me/work-requests` | Arbeit anfragen `{ description, wantedDate, estimatedMinutes }` | US-13 |
+| POST | `/api/me/extras/:id/approve`, `…/decline` | Über zusätzliche Zeit entscheiden | US-13 |
+| GET | `/api/me/notifications` | Anzahl neuer Mitteilungen, für die Glocke (auch für Admins) | US-14 |
+| POST | `/api/me/notifications/read` | Eigene Mitteilungen als gelesen markieren | US-14 |
 | GET | `/api/me/bookings.csv` | Verlauf als CSV-Download | US-11 |
 
 ### Admin
 
 | Methode | Pfad | Zweck | Story |
 |---|---|---|---|
-| POST | `/api/admin/companies` | Firma + Kunden anlegen `{ companyName, name, email }`, verschickt Einladung | US-05 |
+| POST | `/api/admin/companies` | Firma + Kunden anlegen `{ companyName, name, email }`, verschickt Einladung und meldet mit `inviteSent`, ob das geklappt hat | US-05 |
 | POST | `/api/admin/users/:id/resend-invite` | Neue Einladung, alter Link wird ungültig | US-05 |
 | POST | `/api/admin/companies/:id/packages` | Paket anlegen `{ hours, hourlyRateCents }` → `open` | US-06 |
 | POST | `/api/admin/packages/:id/confirm` | Anfrage bestätigen `{ hourlyRateCents }`: `requested` → `open` | US-04, US-06 |
 | POST | `/api/admin/packages/:id/reject` | Anfrage ablehnen `{ reason }`: `requested` → `rejected` | US-04 |
 | POST | `/api/admin/packages/:id/mark-paid` | `open` → `paid`, Guthaben steigt | US-06 |
-| POST | `/api/admin/companies/:id/bookings` | Arbeit buchen `{ workDate, description, durationMinutes }` | US-07, US-08 |
+| POST | `/api/admin/companies/:id/bookings` | Arbeit buchen `{ workDate, description, durationMinutes }`, bei einer Anfrage dazu `workRequestId` und `finished` (ist die Arbeit fertig?) | US-07, US-08, US-13 |
+| POST | `/api/admin/work-requests/:id/accept` | Arbeitsanfrage annehmen `{ plannedDate }`: `open` → `accepted` | US-13 |
+| POST | `/api/admin/work-requests/:id/decline` | Arbeitsanfrage ablehnen `{ reason }` | US-13 |
+| POST | `/api/admin/work-requests/:id/extra` | Zusätzliche Zeit anfragen `{ minutes, reason }` | US-13 |
+| POST | `/api/admin/packages/:id/extend` | Stunden verlängern `{ expiresOn, reason }` | US-15 |
 | POST | `/api/admin/bookings/:id/cancel` | Buchung stornieren `{ reason }` | US-10 |
 
 ### Betrieb
@@ -378,7 +448,7 @@ Selbst registrieren ist abgeschaltet (`disableSignUp`). Kunden legt nur der Admi
 |---|---|---|
 | GET | `/api/health` | Prüft App und Datenbankverbindung, für den Uptime-Check |
 
-Für Statuswechsel verwenden wir eigene Aktionen (`/confirm`, `/reject`, `/mark-paid`, `/cancel`) statt eines allgemeinen `PATCH`. Jeder erlaubte Übergang aus dem Zustandsdiagramm hat genau eine Route, und es gibt keine Route, über die man den Stundensatz nachträglich ändern könnte.
+Für Statuswechsel verwenden wir eigene Aktionen (`/confirm`, `/reject`, `/mark-paid`, `/accept`, `/decline`, `/cancel`) statt eines allgemeinen `PATCH`. Jeder erlaubte Übergang aus dem Zustandsdiagramm hat genau eine Route, und es gibt keine Route, über die man den Stundensatz nachträglich ändern könnte.
 
 ### Seiten
 
@@ -387,7 +457,10 @@ Für Statuswechsel verwenden wir eigene Aktionen (`/confirm`, `/reject`, `/mark-
 | `/login`, `/passwort-vergessen`, `/passwort-setzen` | alle | Login, Reset anfordern, Passwort setzen | US-01, US-05, US-12 |
 | `/` | Kunde | Guthaben, wartende Pakete, letzte Buchungen | US-02, US-03 |
 | `/verlauf` | Kunde | Alle Buchungen, 50 pro Seite, CSV-Download | US-03, US-11 |
-| `/paket-anfragen` | Kunde | Formular | US-04 |
+| `/anfragen` | Kunde | Arbeitsanfragen mit Status und Termin | US-13 |
+| `/paket-anfragen` | Kunde | Übersicht mit geöffnetem Panel „Stunden nachkaufen“ | US-04 |
+| `/mitteilungen`, `/admin/mitteilungen` | Kunde, Admin | Eigene Mitteilungen | US-14 |
+| `/admin/anfragen` | Admin | Neue, angenommene und erledigte Arbeitsanfragen | US-13 |
 | `/admin` | Admin | Eingang: offene Anfragen aller Firmen, Firmen mit wenig Guthaben | US-04 |
 | `/admin/firmen`, `/admin/firmen/[id]` | Admin | Firmen, Pakete, Buchungen, Buchungsformular | US-05 bis US-10 |
 
@@ -407,10 +480,11 @@ Fehler haben immer dieselbe Form:
 | 403 | `FORBIDDEN` | Kunde ruft Admin-Route auf, oder `Origin`-Header passt nicht |
 | 404 | `NOT_FOUND` | Gibt es nicht **oder** gehört zu einer anderen Firma. Wir verraten nicht, dass es die ID gibt (NFA-02). |
 | 409 | `INSUFFICIENT_BALANCE` | Buchung größer als Guthaben (US-08) |
+| 409 | `NOT_APPROVED` | Mehr gebucht, als der Kunde freigegeben hat (US-13) |
 | 409 | `EMAIL_TAKEN` | E-Mail schon vergeben (US-05) |
 | 409 | `INVALID_STATUS` | Übergang nicht erlaubt oder schon passiert, z. B. zweites `mark-paid` |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Änderung ohne `Content-Type: application/json` |
-| 429 | `RATE_LIMITED` | Zu viele Versuche bei Login oder Reset |
+| 429 | `RATE_LIMITED` | Zu viele Versuche bei Login oder Reset, oder mehr als 10 Anfragen pro Stunde (FA-14) |
 
 ## Sicherheit
 
@@ -437,12 +511,13 @@ Fehler haben immer dieselbe Form:
 
 | Risiko | Umgang |
 |---|---|
-| Verfallen Pakete? (offen aus Phase 1) | Das Datenmodell lässt es zu, später ein `expires_at` auf `package` zu ergänzen und abgelaufene Pakete beim Abbuchen auszuschließen. Bis zur Klärung verfallen sie nicht. |
 | E-Mails landen im Spam | SPF und DKIM für die Absender-Domain bei Brevo einrichten, bevor der erste echte Kunde eingeladen wird |
-| Ein Server fällt aus | Tägliche Backups auf einem anderen System, Wiederherstellung vor der MVP-Demo einmal geübt (siehe `hosting.md`) |
+| Ein Server fällt aus | Tägliche Backups auf einem anderen System, Wiederherstellung vor dem ersten echten Kunden einmal üben (siehe `hosting.md`) |
 | Better Auth ändert sich | Version im `package.json` fest pinnen, Updates nur bewusst |
 
 ## Projektstruktur (geplant)
+
+So war sie in Phase 2 geplant. Die tatsächliche Struktur mit englischen Modulnamen steht in [implementation.md](implementation.md).
 
 ```
 src/

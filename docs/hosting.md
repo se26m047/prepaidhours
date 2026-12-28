@@ -34,16 +34,16 @@ Vercel ist der Hersteller von Next.js und hostet es serverless. Neon bietet serv
 
 ## Kostenvergleich
 
-Monatliche Kosten für unseren Umfang. Die Preise stammen von den Preisseiten der Anbieter bzw. aus Vergleichsseiten, Stand November 2026. Hetzner hat die Preise im Juni 2026 erhöht. **Vor der Abgabe nochmal auf den Anbieterseiten prüfen.**
+Monatliche Kosten für unseren Umfang. Preise ohne Umsatzsteuer, geprüft am 28.12.2026 auf den Preisseiten von [Hetzner Cloud](https://www.hetzner.com/cloud/cost-optimized), [Hetzner Storage Box](https://www.hetzner.com/storage/storage-box/), [Render](https://render.com/pricing), [Vercel](https://vercel.com/pricing) und [Neon](https://neon.com/pricing). Der CX23 war an diesem Tag als nicht verfügbar gelistet. Die App hängt nicht an diesem Servertyp.
 
 | | Option 1: Hetzner | Option 2: Render | Option 3: Vercel + Neon |
 |---|---|---|---|
-| App | Server CX23 (2 vCPU, 4 GB RAM, 40 GB): ca. 5,49 € | Web Service „Starter": ca. 7 $ | Hobby: 0 $ (nicht kommerziell), Pro: 20 $ pro Person |
-| Datenbank | im selben Server enthalten | Postgres „Basic-256mb": ca. 6 $ + Speicher | Neon Free: 0 $ |
-| IPv4-Adresse | ca. 0,50 € | enthalten | enthalten |
-| Backups | Storage Box BX11: ca. 4 € (oder Hetzner-Backups für +20 % vom Serverpreis, ca. 1,10 €) | enthalten | im Plan enthalten |
+| App | Server CX23 (2 vCPU, 4 GB RAM, 40 GB): 5,99 € | kleinster bezahlter Web Service (512 MB RAM): 7 $ | Hobby: 0 $ (nicht kommerziell), Pro: 20 $ pro Person |
+| Datenbank | im selben Server enthalten | kleinste bezahlte PostgreSQL (256 MB RAM): 6 $ + 0,30 $ pro GB | Neon Free: 0 $ |
+| IPv4-Adresse | 0,50 € | enthalten | enthalten |
+| Backups | Storage Box BX11 (1 TB): 3,20 € | enthalten | im Plan enthalten |
 | HTTPS | Cloudflare (Free) mit Tunnel: 0 € (ADR-005) | enthalten | enthalten |
-| **Summe ca.** | **7 bis 10 € / Monat** | **ca. 13 bis 15 $ / Monat** | **0 $ im Semester, ab kommerzieller Nutzung ab 20 $** |
+| **Summe ca.** | **10 € / Monat** | **ca. 14 $ / Monat** | **0 $ im Semester, ab kommerzieller Nutzung ab 20 $** |
 | Domain | ca. 10 bis 15 € / Jahr, bei allen gleich | | |
 
 ## E-Mail-Versand
@@ -63,20 +63,23 @@ Wir brauchen nur ein paar Mails pro Woche (neue Kunden, Paketanfragen, später W
 Wir nehmen **Option 1: Hetzner Cloud mit Docker Compose** und Brevo für E-Mails. Die Begründung steht in [ADR-003](adr/003-hosting-hetzner-docker-compose.md). Kurz:
 
 - Ein echter Dienstleister kann das Portal ohne Umbau weiter nutzen. Es gibt keine Einschränkung wie „nicht kommerziell" (Vercel Hobby) und kein Einschlafen (Render Free).
-- Alle Auftragsverarbeiter sind EU-Firmen (Hetzner, Brevo).
+- Server und E-Mail-Dienst sind von EU-Firmen (Hetzner, Brevo). Mit ADR-005 kommt Cloudflare als US-Firma für die Verbindung dazu, gespeichert wird dort nichts.
 - Ein dauerhaft laufender Prozess: keine kalten Starts (NFA-03), und die Transaktionen aus ADR-002 laufen ohne Sonderkonfiguration.
 - Am günstigsten auf Dauer.
 - Die Arbeit für den Server (Updates, Firewall, Backups) ist überschaubar und unten beschrieben.
 
 ## Betrieb (Überblick)
 
+So ist der Betrieb geplant. Eingerichtet ist davon noch nichts, die App läuft bisher lokal und in den Tests auf GitHub.
+
 - **Server:** Ubuntu LTS, automatische Sicherheitsupdates (`unattended-upgrades`), SSH nur mit Schlüssel, Hetzner-Firewall lässt von außen nur 22 (SSH) durch. HTTP und HTTPS kommen über einen Cloudflare Tunnel (Container `cloudflared`), der die Verbindung von innen aufbaut, siehe ADR-005. Port 5432 (PostgreSQL) ist von außen nicht erreichbar.
-- **Deploy:** GitHub Actions baut bei jedem Merge auf `main` ein Docker-Image und schiebt es in die GitHub Container Registry. Dann verbindet sich die Action per SSH mit dem Server. Dafür gibt es einen eigenen Deploy-Benutzer, dessen Schlüssel nur als GitHub-Secret gespeichert ist. Auf dem Server laufen dann:
+- **Deploy (geplant):** GitHub Actions baut bei jedem Merge auf `main` ein Docker-Image und schiebt es in die GitHub Container Registry. Dann verbindet sich die Action per SSH mit dem Server. Dafür gibt es einen eigenen Deploy-Benutzer, dessen Schlüssel nur als GitHub-Secret gespeichert ist. Auf dem Server laufen dann:
   1. `docker compose pull`
   2. `docker compose run --rm migrate`: Migrationen als eigener Schritt. Schlägt eine fehl, bricht das Deployment ab, und die alte Version läuft weiter.
   3. `docker compose up -d`
 - **Geheimnisse:** Datenbank-Passwort, Better-Auth-Secret und Brevo-API-Key liegen in einer `.env`-Datei nur auf dem Server, nie im Repository.
-- **Backups:** Jede Nacht `pg_dump` auf die Storage Box, 14 Tage aufbewahrt. Die Wiederherstellung üben wir einmal **vor der MVP-Demo**, damit wir wissen, dass sie funktioniert, bevor es darauf ankommt.
+- **Backups:** Jede Nacht `pg_dump` auf die Storage Box, 14 Tage aufbewahrt. Die Wiederherstellung üben wir einmal **vor dem ersten echten Kunden**, damit wir wissen, dass sie funktioniert, bevor es darauf ankommt.
+- **Täglicher Job:** Ein Cronjob startet jeden Morgen `docker compose run --rm expiry`. Er verschickt die Hinweise 90 und 30 Tage vor dem Ablauf von Stunden (US-15). Läuft er einmal nicht, holt der nächste Lauf den Hinweis nach. Das Guthaben hängt nicht an ihm, das Ablaufdatum prüft jede Abfrage selbst.
 - **Überwachung:** Ein kostenloser Uptime-Dienst ruft alle 5 Minuten `/api/health` auf und schickt eine E-Mail, wenn die Seite nicht antwortet. Die Docker-Logs werden auf 14 Tage begrenzt (`max-size`, `max-file`), damit die Festplatte nicht voll läuft. Fehlgeschlagene E-Mails stehen dort mit Empfänger und Grund.
 - **E-Mail-Zustellung:** SPF und DKIM für die Absender-Domain bei Brevo einrichten. Sonst landen Einladungen und Reset-Links im Spam.
 - **Branches:** Gearbeitet wird auf `dev`. Was auf `main` gemergt wird, geht live.

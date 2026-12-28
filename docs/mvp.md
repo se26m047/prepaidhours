@@ -17,7 +17,7 @@ Alle Must-Stories, also US-01 bis US-08 und US-12: Login, Guthaben, Verlauf, Pak
 
 ## Was später kommt
 
-Wenn im Semester noch Zeit bleibt:
+Geplant, wenn im Semester noch Zeit bleibt. Alle drei sind seit Phase 3 umgesetzt:
 - Warnung bei wenig Guthaben (US-09)
 - Buchungen stornieren (US-10)
 - CSV-Export (US-11)
