@@ -23,6 +23,13 @@ Es gibt zwei Arten von Nutzern:
 
 Am Ende des Semesters soll ein MVP laufen, mit dem man den ganzen Ablauf einmal durchspielen kann: Admin legt einen Kunden an, der Kunde fragt ein Paket an, der Admin markiert es als bezahlt und bucht Arbeitszeit, und der Kunde sieht sein Guthaben sinken. Wenn das Guthaben leer ist, kann nichts mehr gebucht werden.
 
+## So sieht es aus
+
+| Kunde: Guthaben und Anfragen | Kunde: zusätzliche Zeit freigeben | Admin: was heute zu tun ist | Admin: Arbeit buchen |
+|---|---|---|---|
+| ![Übersicht des Kunden mit Restguthaben](docs/screenshots/kunde-uebersicht.png) | ![Der Kunde entscheidet über zusätzliche Zeit](docs/screenshots/kunde-zusatzzeit.png) | ![Startseite des Admins mit offenen Anfragen](docs/screenshots/admin-heute.png) | ![Der Admin bucht eine Stunde](docs/screenshots/admin-buchen.png) |
+
+Die Bilder zeigen Beispieldaten.
 
 ## Starten (lokal)
 
@@ -75,6 +82,7 @@ Strategie und Ergebnisse stehen in `docs/testing.md`.
 |---|---|
 | `npm run build` | Produktions-Build |
 | `npm run typecheck` | TypeScript prüfen |
+| `npm run job:expiry` | Hinweise zu bald verfallenden Stunden verschicken, im Betrieb einmal am Tag |
 | `npm run db:generate` | neue Migration aus `src/db/schema.ts` erzeugen |
 
 ## Weitere Dokumente
@@ -87,5 +95,6 @@ Strategie und Ergebnisse stehen in `docs/testing.md`.
 - `docs/implementation.md`: wie die Implementierung aufgebaut ist und wo sie von der Architektur abweicht
 - `docs/testing.md`: Teststrategie, Ergebnisse, Qualitätsmetriken, gefundene Fehler
 - `docs/review.md`: AI-Code-Review mit Bewertung jedes Befunds
-- `docs/PrepaidHours-Architektur.pdf`: Architektur und Diagramme als PDF zum Abgeben
-- `docs/ai-usage.md`: wie wir AI verwendet haben
+- `docs/PrepaidHours-Architektur.pdf`: Architektur und Diagramme als PDF, Stand Phase 2
+- `docs/ai-usage.md`: wie wir AI verwendet haben, Phase für Phase
+- `docs/evaluation.md`: Bewertung von Ergebnis und AI-Einsatz, Lessons Learned (Phase 5)
