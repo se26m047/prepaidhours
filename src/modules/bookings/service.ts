@@ -7,7 +7,8 @@ import { type Actor, requireAdmin, requireCustomer } from "@/modules/auth/actor"
 import { lockCompany } from "@/modules/companies/lock";
 import { tellCompany } from "@/modules/notifications/inbox";
 import { notifyLowBalance } from "@/modules/notifications/service";
-import { completeWithBooking, reopenAfterCancel } from "@/modules/work-requests/service";
+import { usable } from "@/modules/packages/validity";
+import { assertApproved, completeRequest, reopenAfterCancel } from "@/modules/work-requests/service";
 import { allocate } from "./allocate";
 import { formatMinutes } from "@/lib/time";
 import { calendarDay, quarterHours, requiredText } from "@/lib/validation";
@@ -19,21 +20,21 @@ export const bookingInput = z.object({
   workDate: calendarDay,
   description: requiredText("Beschreibung fehlt."),
   durationMinutes: quarterHours,
-  // US-13: diese Buchung erledigt eine Arbeitsanfrage des Kunden
+  // US-13: diese Buchung gehört zu einer Arbeitsanfrage des Kunden
   workRequestId: z.uuid().optional(),
-  // Pflicht, wenn länger gebucht wird, als der Kunde in der Anfrage geschätzt hat
-  overrunReason: requiredText("Grund fehlt.").optional(),
+  // false: Die Arbeit geht an einem anderen Tag weiter, die Anfrage bleibt offen
+  finished: z.boolean().default(true),
 });
-export type BookingInput = z.infer<typeof bookingInput>;
+export type BookingInput = z.input<typeof bookingInput>;
 
 export const cancelInput = z.object({ reason: requiredText("Grund fehlt.") });
 
-/** Guthaben = Summe der Restminuten aller bezahlten Pakete (FA-03). */
+/** Guthaben = Summe der Restminuten aller bezahlten Pakete, die noch gelten (FA-03, US-15). */
 export async function balanceOf(companyId: string, q: Tx | typeof db = db): Promise<number> {
   const [row] = await q
     .select({ total: sum(pkg.remainingMinutes).mapWith(Number) })
     .from(pkg)
-    .where(and(eq(pkg.companyId, companyId), eq(pkg.status, "paid")));
+    .where(and(eq(pkg.companyId, companyId), usable));
   return row?.total ?? 0;
 }
 
@@ -47,7 +48,7 @@ export async function balanceOf(companyId: string, q: Tx | typeof db = db): Prom
  */
 export async function createBooking(actor: Actor | null, companyId: string, raw: unknown) {
   const admin = requireAdmin(actor);
-  const { workRequestId, overrunReason, ...input } = bookingInput.parse(raw);
+  const { finished, ...input } = bookingInput.parse(raw);
 
   const result = await db.transaction(async (tx) => {
     await lockCompany(tx, companyId);
@@ -55,7 +56,7 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
     const packages = await tx
       .select({ id: pkg.id, remainingMinutes: pkg.remainingMinutes })
       .from(pkg)
-      .where(and(eq(pkg.companyId, companyId), eq(pkg.status, "paid"), gt(pkg.remainingMinutes, 0)))
+      .where(and(eq(pkg.companyId, companyId), usable, gt(pkg.remainingMinutes, 0)))
       .orderBy(asc(pkg.paidAt), asc(pkg.id))
       .for("update");
 
@@ -68,22 +69,15 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
       );
     }
 
+    // US-13: nie mehr buchen, als der Kunde für diese Arbeit freigegeben hat
+    if (input.workRequestId) await assertApproved(tx, input.workRequestId, companyId, input.durationMinutes);
+
     const [created] = await tx
       .insert(booking)
       .values({ companyId, createdBy: admin.userId, ...input })
       .returning();
 
-    let overrun = "";
-    if (workRequestId) {
-      const { estimatedMinutes } = await completeWithBooking(tx, workRequestId, companyId, created.id);
-      if (input.durationMinutes > estimatedMinutes) {
-        if (!overrunReason) {
-          throw new AppError("VALIDATION_ERROR", `Das ist länger als geschätzt (${formatMinutes(estimatedMinutes)}). Bitte schreiben Sie dem Kunden, warum.`);
-        }
-        await tx.update(booking).set({ overrunReason }).where(eq(booking.id, created.id));
-        overrun = ` Geschätzt waren ${formatMinutes(estimatedMinutes)}: ${overrunReason}`;
-      }
-    }
+    if (input.workRequestId && finished) await completeRequest(tx, input.workRequestId);
 
     for (const a of plan.allocations) {
       await tx
@@ -97,8 +91,8 @@ export async function createBooking(actor: Actor | null, companyId: string, raw:
     const newBalance = available - input.durationMinutes;
 
     await tellCompany(tx, companyId, {
-      title: "Arbeit erledigt",
-      body: `${input.description}: ${formatMinutes(input.durationMinutes)} abgebucht, noch ${formatMinutes(newBalance)} übrig.${overrun}`,
+      title: input.workRequestId && !finished ? "Arbeitszeit gebucht" : "Arbeit erledigt",
+      body: `${input.description}: ${formatMinutes(input.durationMinutes)} abgebucht, noch ${formatMinutes(newBalance)} übrig.`,
       href: "/verlauf",
     });
 
@@ -144,7 +138,7 @@ export async function cancelBooking(actor: Actor | null, bookingId: string, raw:
       .returning();
     if (!cancelled) throw new AppError("INVALID_STATUS", "Die Buchung ist schon storniert.");
 
-    await reopenAfterCancel(tx, bookingId);
+    if (cancelled.workRequestId) await reopenAfterCancel(tx, cancelled.workRequestId);
 
     const allocations = await tx
       .select()

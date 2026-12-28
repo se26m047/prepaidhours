@@ -11,8 +11,8 @@ import { BoxIcon, ChevronIcon, ClockIcon, MailIcon, MoreIcon, PlusIcon, UserPlus
 // Gemeinsame Bausteine
 // ---------------------------------------------------------------------------
 
-/** Schickt JSON an die API, zeigt Fehler, lädt die Seite nach Erfolg neu. */
-function useAction(onDone: () => void) {
+/** Schickt JSON an die API, zeigt Fehler, lädt die Seite nach Erfolg neu (refresh: false = das macht der Aufrufer später). */
+function useAction(onDone: (data: unknown) => void, { refresh = true } = {}) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,8 +22,8 @@ function useAction(onDone: () => void) {
     const res = await postJson(url, body);
     setBusy(false);
     if (!res.ok) return setError(res.message);
-    onDone();
-    router.refresh();
+    onDone(res.data);
+    if (refresh) router.refresh();
   }
   return { busy, error, run, setError };
 }
@@ -137,24 +137,26 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
   as?: As;
   label?: string;
   /** US-13: Buchung zu einer Arbeitsanfrage, Felder sind vorausgefüllt */
-  request?: { id: string; description: string; estimatedMinutes: number; wantedDate: string };
+  request?: { id: string; description: string; wantedDate: string; approvedMinutes: number; bookedMinutes: number };
 }) {
   const [open, setOpen] = useState(false);
-  const [minutes, setMinutes] = useState<number | null>(request?.estimatedMinutes ?? 60);
+  // US-13: so viel hat der Kunde für diese Arbeit noch freigegeben
+  const approved = request ? request.approvedMinutes - request.bookedMinutes : null;
+  const [minutes, setMinutes] = useState<number | null>(approved ?? 60);
+  const [finished, setFinished] = useState(true);
   // Freies Feld erst auf Wunsch, oder wenn die angefragte Dauer keinen eigenen Knopf hat
-  const [otherDuration, setOtherDuration] = useState(request ? !DURATIONS.includes(request.estimatedMinutes) : false);
+  const [otherDuration, setOtherDuration] = useState(approved !== null && !DURATIONS.includes(approved));
   const [description, setDescription] = useState(request?.description ?? "");
   const [date, setDate] = useState(() => (request && request.wantedDate <= localDate() ? request.wantedDate : localDate()));
   const a = useAction(() => { setOpen(false); setDescription(""); });
   const after = balanceMinutes - (minutes ?? 0);
   const tooMuch = minutes !== null && after < 0;
-  const over = request && minutes ? minutes - request.estimatedMinutes : 0;
-  const [overrunReason, setOverrunReason] = useState("");
+  const over = approved !== null && minutes ? minutes - approved : 0;
   return (
     <>
       <Trigger as={as} primary icon={<ClockIcon />} label={label} onClick={() => setOpen(true)} />
-      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle={request ? "Aus der Anfrage des Kunden übernommen. Tragen Sie die tatsächliche Dauer ein. Danach ist die Anfrage erledigt." : "Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst."}>
-        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes, ...(request ? { workRequestId: request.id } : {}), ...(over > 0 ? { overrunReason } : {}) }); }}>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Arbeit buchen" subtitle={request ? "Aus der Anfrage des Kunden übernommen. Tragen Sie die tatsächliche Dauer ein, höchstens die freigegebene Zeit." : "Die Zeit wird vom Guthaben abgezogen, die zuerst gekauften Stunden zuerst."}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/companies/${companyId}/bookings`, { workDate: date, description, durationMinutes: minutes, ...(request ? { workRequestId: request.id, finished } : {}) }); }}>
           <label className="field"><span>Was wurde gemacht?</span>
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="z. B. Drucker eingerichtet" required maxLength={500} />
           </label>
@@ -169,15 +171,19 @@ export function BookWorkAction({ companyId, balanceMinutes, as = "tile", label =
           <label className="field"><span>Wann?</span>
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           </label>
-          {over > 0 && (
-            <label className="field"><span className="warn">{fmt(over)} länger als geschätzt. Warum? Der Kunde sieht das.</span>
-              <input value={overrunReason} onChange={(e) => setOverrunReason(e.target.value)} placeholder="z. B. Daten mussten übertragen werden" required maxLength={500} />
-            </label>
+          {request && (
+            <div className="field"><span>Ist die Arbeit damit fertig?</span>
+              <div className="chips" role="group">
+                <button type="button" className="chip" aria-pressed={finished} onClick={() => setFinished(true)}>Ja, fertig</button>
+                <button type="button" className="chip" aria-pressed={!finished} onClick={() => setFinished(false)}>Noch nicht</button>
+              </div>
+            </div>
           )}
+          {over > 0 && <p className="msg error">Freigegeben sind nur noch {fmt(approved!)}. Fragen Sie zuerst zusätzliche Zeit an, der Kunde muss zustimmen.</p>}
           <div className={`preview${tooMuch ? " bad" : ""}`}>
             <span>Danach übrig</span><b>{tooMuch ? "Guthaben reicht nicht" : fmt(after)}</b>
           </div>
-          <button className="btn block" disabled={!minutes || !description.trim() || tooMuch || (over > 0 && !overrunReason.trim()) || a.busy}>
+          <button className="btn block" disabled={!minutes || !description.trim() || tooMuch || over > 0 || a.busy}>
             {minutes ? `${fmt(minutes)} buchen` : "Dauer wählen"}
           </button>
           <ErrorText text={a.error} />
@@ -211,11 +217,16 @@ export function NewPackageAction({ companyId, as = "tile" }: { companyId: string
   );
 }
 
+/** US-05: Der Server meldet, ob die Einladung wirklich verschickt wurde */
+const inviteSent = (data: unknown) => (data as { inviteSent?: boolean }).inviteSent === true;
+
 export function ResendInviteAction({ userId, email, as = "tile" }: { userId: string; email: string; as?: As }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
-  const a = useAction(() => setDone(true));
-  const close = () => { setOpen(false); setDone(false); };
+  const a = useAction((data) => (inviteSent(data) ? setDone(true) : a.setError("Die E-Mail konnte nicht verschickt werden. Bitte prüfen Sie die Adresse und versuchen Sie es später noch einmal.")), { refresh: false });
+  // Erst beim Schließen neu laden: Der Hinweis „nicht verschickt“ verschwindet dann, und mit ihm dieses Panel
+  const router = useRouter();
+  const close = () => { setOpen(false); setDone(false); a.setError(null); router.refresh(); };
   return (
     <>
       <Trigger as={as} icon={<MailIcon />} label="Zugang schicken" onClick={() => setOpen(true)} />
@@ -303,16 +314,18 @@ export function CancelBookingAction({ id, label }: { id: string; label: string }
 /** US-05: neuen Kunden anlegen, der eine Einladung bekommt */
 export function NewCustomerAction({ as = "button" }: { as?: As }) {
   const [open, setOpen] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ email: string; sent: boolean } | null>(null);
   const [f, setF] = useState({ companyName: "", name: "", email: "" });
-  const a = useAction(() => { setDone(f.email); setF({ companyName: "", name: "", email: "" }); });
+  const a = useAction((data) => { setDone({ email: f.email, sent: inviteSent(data) }); setF({ companyName: "", name: "", email: "" }); });
   const close = () => { setOpen(false); setDone(null); };
   return (
     <>
       <Trigger as={as} primary icon={as === "button" ? <PlusIcon /> : <UserPlusIcon />} label="Neuer Kunde" onClick={() => setOpen(true)} />
       <Sheet open={open} onClose={close} title="Neuer Kunde" subtitle="Der Kunde bekommt eine E-Mail mit einem Link, um sein Passwort zu setzen.">
         {done ? (
-          <><div className="hint"><p><strong>Kunde angelegt</strong>Die Einladung an {done} ist unterwegs. Der Link gilt 48 Stunden.</p></div><button className="btn block" onClick={close}>Fertig</button></>
+          <>{done.sent
+            ? <div className="hint"><p><strong>Kunde angelegt</strong>Die Einladung an {done.email} ist unterwegs. Der Link gilt 48 Stunden.</p></div>
+            : <p className="msg error" role="alert">Der Kunde ist angelegt, aber die Einladung an {done.email} konnte nicht verschickt werden. Auf der Seite des Kunden können Sie sie noch einmal schicken.</p>}<button className="btn block" onClick={close}>Fertig</button></>
         ) : (
           <form className="form" onSubmit={(e) => { e.preventDefault(); a.run("/api/admin/companies", f); }}>
             <label className="field"><span>Firma</span><input value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} placeholder="z. B. Muster GmbH" required /></label>
@@ -456,6 +469,69 @@ export function DeclineWorkRequestAction({ id, description }: { id: string; desc
         <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/work-requests/${id}/decline`, { reason }); }}>
           <label className="field"><span>Grund</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. Termin erst nächste Woche möglich" required /></label>
           <button className="btn block danger" disabled={!reason.trim() || a.busy}>Ablehnen</button>
+          <ErrorText text={a.error} />
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+/** US-13: Admin fragt den Kunden, bevor die Arbeit länger dauert als freigegeben */
+export function ProposeExtraAction({ id, description, label = "Mehr Zeit anfragen" }: { id: string; description: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [minutes, setMinutes] = useState<number | null>(60);
+  const [reason, setReason] = useState("");
+  const a = useAction(() => { setOpen(false); setReason(""); });
+  return (
+    <>
+      <button className="btn small quiet" onClick={() => setOpen(true)}>{label}</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Zusätzliche Zeit anfragen" subtitle={`„${description}“. Der Kunde muss zustimmen, bevor Sie die zusätzliche Zeit buchen können.`}>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/work-requests/${id}/extra`, { minutes, reason }); }}>
+          <div className="field"><span>Wie viel zusätzlich?</span><Chips options={DURATIONS} value={minutes} onChange={setMinutes} format={fmt} /></div>
+          <label className="field"><span>Warum?</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. Daten müssen übertragen werden" required maxLength={500} /></label>
+          <button className="btn block" disabled={!minutes || !reason.trim() || a.busy}>{minutes ? `${fmt(minutes)} anfragen` : "Dauer wählen"}</button>
+          <ErrorText text={a.error} />
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+/** US-13: Kunde entscheidet über zusätzliche Zeit */
+export function DecideExtraAction({ id, minutes, reason }: { id: string; minutes: number; reason: string }) {
+  const [sheet, setSheet] = useState<null | "approve" | "decline">(null);
+  const a = useAction(() => setSheet(null));
+  const close = () => { setSheet(null); a.setError(null); };
+  return (
+    <div className="foot-actions">
+      <button className="btn small quiet" onClick={() => setSheet("decline")}>Ablehnen</button>
+      <button className="btn small" onClick={() => setSheet("approve")}>Zustimmen</button>
+      <Sheet open={sheet === "approve"} onClose={close} title={`${fmt(minutes)} zusätzlich freigeben?`} subtitle={`Grund: ${reason}. Abgebucht wird erst, wenn die Arbeit gemacht ist.`}>
+        <button className="btn block" disabled={a.busy} onClick={() => a.run(`/api/me/extras/${id}/approve`)}>Ja, freigeben</button>
+        <ErrorText text={a.error} />
+      </Sheet>
+      <Sheet open={sheet === "decline"} onClose={close} title="Zusätzliche Zeit ablehnen?" subtitle="Es bleibt bei der Zeit, die Sie schon freigegeben haben.">
+        <button className="btn block danger" disabled={a.busy} onClick={() => a.run(`/api/me/extras/${id}/decline`)}>Ja, ablehnen</button>
+        <ErrorText text={a.error} />
+      </Sheet>
+    </div>
+  );
+}
+
+/** US-15: Stunden verlängern, auch schon verfallene */
+export function ExtendPackageAction({ id, remainingMinutes, expiresOn }: { id: string; remainingMinutes: number; expiresOn: string }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState(() => { const d = new Date(expiresOn < localDate() ? localDate() : expiresOn); d.setMonth(d.getMonth() + 6); return d.toLocaleDateString("sv-SE"); });
+  const [reason, setReason] = useState("");
+  const a = useAction(() => { setOpen(false); setReason(""); });
+  return (
+    <>
+      <button className="btn small quiet" onClick={() => setOpen(true)}>Verlängern</button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={`${fmt(remainingMinutes)} verlängern`} subtitle="Der Kunde bekommt eine Mitteilung mit dem neuen Datum und Ihrem Grund.">
+        <form className="form" onSubmit={(e) => { e.preventDefault(); a.run(`/api/admin/packages/${id}/extend`, { expiresOn: date, reason }); }}>
+          <label className="field"><span>Neu gültig bis</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+          <label className="field"><span>Grund</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="z. B. Kulanz" required maxLength={500} /></label>
+          <button className="btn block" disabled={!date || !reason.trim() || a.busy}>Verlängern</button>
           <ErrorText text={a.error} />
         </form>
       </Sheet>

@@ -11,7 +11,7 @@ export async function postJson(url: string, body: unknown = {}): Promise<PostRes
     const data = await res.json().catch(() => ({}));
     if (res.ok) return { ok: true, data };
     // Better Auth antwortet beim Rate-Limit auf Englisch
-    if (res.status === 429) return { ok: false, status: 429, message: "Zu viele Versuche. Bitte warten Sie etwas und versuchen Sie es dann noch einmal." };
+    if (res.status === 429) return { ok: false, status: 429, message: data?.error?.message ?? "Zu viele Versuche. Bitte warten Sie etwas und versuchen Sie es dann noch einmal." };
     return { ok: false, status: res.status, message: data?.error?.message ?? data?.message ?? "Das hat nicht geklappt." };
   } catch {
     return { ok: false, status: 0, message: "Keine Verbindung zum Server." };

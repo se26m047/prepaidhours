@@ -1,5 +1,6 @@
 import { pageActor } from "@/modules/auth/session";
 import { listClosedWorkRequests, listOpenWorkRequests } from "@/modules/work-requests/service";
+import { ProposeExtraAction } from "../../_components/actions";
 import { AdminRequest } from "../../_components/admin-request";
 import { Band, ClosedRequests } from "../../_components/blocks";
 
@@ -20,7 +21,7 @@ export default async function Requests() {
           {items.map((r) => <AdminRequest key={r.id} r={r} linkCompany />)}
         </div>
       ))}
-      {closed.length > 0 && <><h2 className="section-title">Abgeschlossen</h2><ClosedRequests items={closed} showCompany /></>}
+      {closed.length > 0 && <><h2 className="section-title">Abgeschlossen</h2><ClosedRequests items={closed} showCompany action={(r) => r.status === "done" && !r.extras.some((e) => e.status === "proposed") && <ProposeExtraAction id={r.id} description={r.description} />} /></>}
     </>
   );
 }

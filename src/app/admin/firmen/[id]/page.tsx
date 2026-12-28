@@ -6,10 +6,10 @@ import { listBookings } from "@/modules/bookings/service";
 import { listPackages } from "@/modules/packages/service";
 import { listOpenWorkRequests } from "@/modules/work-requests/service";
 import { AppError } from "@/lib/errors";
-import { formatDate, formatMinutes, parsePage } from "@/lib/time";
-import { BookWorkAction, CancelBookingAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
+import { formatDate, formatMinutes, parsePage, today } from "@/lib/time";
+import { BookWorkAction, CancelBookingAction, ExtendPackageAction, MoreMenu, NewPackageAction, PackageNextStep, ResendInviteAction } from "../../../_components/actions";
 import { AdminRequest } from "../../../_components/admin-request";
-import { BalanceCard, Band, PackageCard, packageSubtitle, Pager, PaidList, purchasedOfActive, splitPackages } from "../../../_components/blocks";
+import { BalanceCard, Band, isExpired, PackageCard, packageSubtitle, Pager, PaidList, purchasedOfActive, splitPackages } from "../../../_components/blocks";
 
 export default async function CompanyDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seite?: string }> }) {
   const actor = await pageActor("admin");
@@ -46,6 +46,13 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
         </>}
       />
 
+      {contact?.inviteFailedAt && (
+        <section className="card notice" role="status">
+          <div className="empty"><strong>Einladung nicht verschickt</strong>Die E-Mail an {contact.email} konnte am {formatDate(contact.inviteFailedAt)} nicht verschickt werden. Der Kunde kann sich noch nicht anmelden.</div>
+          <div className="card-foot plain"><ResendInviteAction as="button" userId={contact.id} email={contact.email} /></div>
+        </section>
+      )}
+
       {open.length + jobs.length > 0 && <h2 className="section-title">Zu erledigen</h2>}
       {jobs.map((r) => <AdminRequest key={r.id} r={r} />)}
       {open.map((p) => (
@@ -56,7 +63,7 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
       ))}
 
       {paid.length > 0 && <h2 className="section-title">Bezahlte Stunden</h2>}
-      {paid.length > 0 && <PaidList packages={paid} />}
+      {paid.length > 0 && <PaidList packages={paid} action={(p) => p.expiresOn! <= today(90) && <ExtendPackageAction id={p.id} remainingMinutes={p.remainingMinutes} expiresOn={p.expiresOn!} />} />}
 
       <h2 className="section-title">Gebuchte Arbeiten</h2>
       <section className="card">
@@ -69,7 +76,6 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
                 <div className="row-main">
                   <div className="row-title">{b.description}</div>
                   <div className="row-sub">{formatDate(b.workDate)}{b.cancelledAt && ` · storniert: ${b.cancelReason}`}</div>
-                  {b.overrunReason && <div className="row-sub warn">länger als geschätzt: {b.overrunReason}</div>}
                 </div>
                 <span className={`amount${b.cancelledAt ? " struck" : " minus"}`}>{b.cancelledAt ? "" : "− "}{formatMinutes(b.durationMinutes)}</span>
                 {!b.cancelledAt && <CancelBookingAction id={b.id} label={`${b.description}, ${formatMinutes(b.durationMinutes)}`} />}
@@ -88,9 +94,10 @@ export default async function CompanyDetail({ params, searchParams }: { params: 
               {past.map((p) => (
                 <div className="row" key={p.id}>
                   <div className="row-main">
-                    <div className="row-title">{formatMinutes(p.totalMinutes)} {p.status === "rejected" ? "abgelehnt" : "aufgebraucht"}</div>
+                    <div className="row-title">{formatMinutes(p.totalMinutes)} {p.status === "rejected" ? "abgelehnt" : isExpired(p) ? "verfallen" : "aufgebraucht"}</div>
                     <div className="row-sub">{packageSubtitle(p, "admin")}</div>
                   </div>
+                  {isExpired(p) && <ExtendPackageAction id={p.id} remainingMinutes={p.remainingMinutes} expiresOn={p.expiresOn!} />}
                 </div>
               ))}
             </div>

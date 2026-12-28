@@ -46,6 +46,12 @@ export const pkg = pgTable(
     rejectReason: text("reject_reason"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     paidAt: timestamp("paid_at", { withTimezone: true }),
+    // US-15: letzter Tag, an dem die Stunden noch gelten (Wiener Zeit)
+    expiresOn: date("expires_on", { mode: "string" }),
+    // Grund der letzten Verlängerung, der Kunde sieht ihn
+    extensionReason: text("extension_reason"),
+    // zuletzt verschickter Hinweis: 90 oder 30 Tage vorher, 0 = verfallen
+    expiryNotice: integer("expiry_notice"),
   },
   (t) => [
     unique("package_id_company_uq").on(t.id, t.companyId),
@@ -65,6 +71,8 @@ export const pkg = pgTable(
       sql`${t.status} in ('requested', 'rejected') or ${t.hourlyRateCents} > 0`,
     ),
     check("package_paid_at_ck", sql`(${t.status} = 'paid') = (${t.paidAt} is not null)`),
+    check("package_expires_ck", sql`(${t.status} = 'paid') = (${t.expiresOn} is not null)`),
+    check("package_expiry_notice_ck", sql`${t.expiryNotice} in (90, 30, 0)`),
   ],
 );
 
@@ -84,12 +92,19 @@ export const booking = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelReason: text("cancel_reason"),
-    // US-13: Begründung, wenn länger gebucht wurde als in der Arbeitsanfrage geschätzt
-    overrunReason: text("overrun_reason"),
+    // US-13: zu welcher Arbeitsanfrage diese Buchung gehört; eine Anfrage kann mehrere Buchungen haben
+    workRequestId: uuid("work_request_id"),
   },
   (t) => [
     unique("booking_id_company_uq").on(t.id, t.companyId),
     index("booking_company_date_idx").on(t.companyId, t.workDate.desc()),
+    index("booking_work_request_idx").on(t.workRequestId),
+    // FA-12: nur zu einer Anfrage der eigenen Firma
+    foreignKey({
+      name: "booking_work_request_fk",
+      columns: [t.workRequestId, t.companyId],
+      foreignColumns: [workRequest.id, workRequest.companyId],
+    }),
     // FA-06: 15-Minuten-Schritte
     check(
       "booking_duration_ck",
@@ -150,29 +165,53 @@ export const workRequest = pgTable(
     wantedDate: date("wanted_date", { mode: "string" }).notNull(),
     estimatedMinutes: integer("estimated_minutes").notNull(),
     status: text("status").$type<WorkRequestStatus>().notNull().default("open"),
-    bookingId: uuid("booking_id"),
     declineReason: text("decline_reason"),
     plannedDate: date("planned_date", { mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
   (t) => [
+    unique("work_request_id_company_uq").on(t.id, t.companyId),
     index("work_request_status_created_idx").on(t.status, t.createdAt),
     index("work_request_company_status_idx").on(t.companyId, t.status),
-    // Eine Buchung erledigt höchstens eine Anfrage, und nur eine Buchung derselben Firma
-    uniqueIndex("work_request_booking_uq").on(t.bookingId),
-    foreignKey({
-      name: "work_request_booking_fk",
-      columns: [t.bookingId, t.companyId],
-      foreignColumns: [booking.id, booking.companyId],
-    }),
     check("work_request_status_ck", sql`${t.status} in ('open', 'accepted', 'done', 'declined')`),
     check("work_request_estimate_ck", sql`${t.estimatedMinutes} > 0 and ${t.estimatedMinutes} % 15 = 0`),
     check("work_request_description_ck", sql`length(trim(${t.description})) > 0`),
-    check("work_request_done_ck", sql`(${t.status} = 'done') = (${t.bookingId} is not null)`),
     check("work_request_declined_ck", sql`(${t.status} = 'declined') = (${t.declineReason} is not null)`),
     check("work_request_closed_ck", sql`(${t.status} in ('open', 'accepted')) = (${t.closedAt} is null)`),
     check("work_request_planned_ck", sql`${t.status} <> 'accepted' or ${t.plannedDate} is not null`),
+  ],
+);
+
+export const EXTRA_STATUS = ["proposed", "approved", "declined"] as const;
+export type ExtraStatus = (typeof EXTRA_STATUS)[number];
+
+/** US-13: zusätzliche Zeit zu einer Anfrage. Gebucht werden kann sie erst, wenn der Kunde zugestimmt hat. */
+export const workRequestExtra = pgTable(
+  "work_request_extra",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workRequestId: uuid("work_request_id").notNull(),
+    companyId: uuid("company_id").notNull(),
+    minutes: integer("minutes").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status").$type<ExtraStatus>().notNull().default("proposed"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("work_request_extra_request_idx").on(t.workRequestId, t.createdAt),
+    // Höchstens eine offene Frage pro Anfrage
+    uniqueIndex("work_request_extra_open_uq").on(t.workRequestId).where(sql`${t.status} = 'proposed'`),
+    foreignKey({
+      name: "work_request_extra_request_fk",
+      columns: [t.workRequestId, t.companyId],
+      foreignColumns: [workRequest.id, workRequest.companyId],
+    }),
+    check("work_request_extra_status_ck", sql`${t.status} in ('proposed', 'approved', 'declined')`),
+    check("work_request_extra_minutes_ck", sql`${t.minutes} > 0 and ${t.minutes} % 15 = 0`),
+    check("work_request_extra_reason_ck", sql`length(trim(${t.reason})) > 0`),
+    check("work_request_extra_decided_ck", sql`(${t.status} = 'proposed') = (${t.decidedAt} is null)`),
   ],
 );
 
@@ -210,6 +249,8 @@ export const user = pgTable(
     // eigene Felder
     role: text("role").$type<"admin" | "customer">().notNull().default("customer"),
     companyId: uuid("company_id").references(() => company.id),
+    // US-05: gesetzt, solange die letzte Einladung nicht verschickt werden konnte
+    inviteFailedAt: timestamp("invite_failed_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("user_email_lower_uq").on(sql`lower(${t.email})`),

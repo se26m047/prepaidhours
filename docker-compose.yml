@@ -33,6 +33,16 @@ services:
     depends_on: { db: { condition: service_healthy } }
     profiles: [deploy]
 
+  # Hinweise zum Ablauf von Stunden (US-15). Ein Cronjob startet ihn einmal am Tag (docs/hosting.md)
+  expiry:
+    logging: *logging
+    build: .
+    command: ["npm", "run", "job:expiry"]
+    env_file: .env
+    environment: *db
+    depends_on: { db: { condition: service_healthy } }
+    profiles: [deploy]
+
   app:
     logging: *logging
     build: .

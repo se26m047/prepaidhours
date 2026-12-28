@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
-import { workRequest } from "@/db/schema";
+import { booking as bookingTable, workRequest } from "@/db/schema";
 import { balanceOf, createBooking } from "@/modules/bookings/service";
-import { acceptWorkRequest, createWorkRequest, declineWorkRequest, listClosedWorkRequests, listMyWorkRequests, listOpenWorkRequests } from "@/modules/work-requests/service";
-import { listMyNotifications } from "@/modules/notifications/inbox";
+import { acceptWorkRequest, createWorkRequest, declineWorkRequest, listMyWorkRequests, listOpenWorkRequests } from "@/modules/work-requests/service";
 import { makeAdmin, makeCustomer, paidPackage, resetDb } from "../helpers";
 
 const ask = { description: "Drucker einrichten", wantedDate: "2026-12-09", estimatedMinutes: 180 };
@@ -41,7 +40,8 @@ describe("Arbeit anfragen (US-13)", () => {
 
     const [row] = await db.select().from(workRequest).where(eq(workRequest.id, r.id));
     expect(row.status).toBe("done");
-    expect(row.bookingId).toBe(booking.id);
+    const [b] = await db.select().from(bookingTable).where(eq(bookingTable.id, booking.id));
+    expect(b.workRequestId).toBe(r.id);
     expect(await balanceOf(kunde.companyId)).toBe(150);
     expect(await listOpenWorkRequests(admin)).toEqual([]);
   });
@@ -122,32 +122,5 @@ describe("Arbeit anfragen (US-13)", () => {
     const r = await createWorkRequest(kunde, ask);
     await expect(createBooking(admin, kunde.companyId, { workDate: "2026-12-09", description: "x", durationMinutes: 60, workRequestId: r.id })).rejects.toMatchObject({ code: "INVALID_STATUS" });
     expect(await balanceOf(kunde.companyId)).toBe(300);
-  });
-
-  it("1:30 h angefragt, 3:00 h gebucht: nur mit Begründung, und der Kunde sieht sie", async () => {
-    const admin = await makeAdmin();
-    const kunde = await makeCustomer();
-    await paidPackage(kunde.companyId, 600);
-    const r = await accepted(admin, kunde, { ...ask, description: "Laptop einrichten", estimatedMinutes: 90 });
-    const buchen = (durationMinutes: number, overrunReason?: string) =>
-      createBooking(admin, kunde.companyId, { workDate: "2026-12-10", description: "Laptop eingerichtet", durationMinutes, workRequestId: r.id, overrunReason });
-
-    await expect(buchen(180)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    expect(await balanceOf(kunde.companyId)).toBe(600); // nichts gebucht, Anfrage weiter angenommen
-    expect((await listOpenWorkRequests(admin))[0].status).toBe("accepted");
-
-    await buchen(180, "Daten vom alten Gerät übertragen");
-    expect(await balanceOf(kunde.companyId)).toBe(420);
-    expect(await listClosedWorkRequests(kunde)).toMatchObject([{ status: "done", estimatedMinutes: 90, bookedMinutes: 180, overrunReason: "Daten vom alten Gerät übertragen" }]);
-    expect((await listMyNotifications(kunde))[0].body).toContain("Geschätzt waren 1:30 h: Daten vom alten Gerät übertragen");
-  });
-
-  it("genau so lange wie geschätzt braucht keine Begründung", async () => {
-    const admin = await makeAdmin();
-    const kunde = await makeCustomer();
-    await paidPackage(kunde.companyId, 300);
-    const r = await accepted(admin, kunde);
-    await createBooking(admin, kunde.companyId, { workDate: "2026-12-10", description: "x", durationMinutes: 180, workRequestId: r.id, overrunReason: "nicht nötig" });
-    expect((await listClosedWorkRequests(kunde))[0].overrunReason).toBeNull();
   });
 });

@@ -26,6 +26,7 @@ export default async function Companies() {
                   <span className="avatar" aria-hidden>{c.name.slice(0, 1)}</span>
                   <div className="row-main">
                     <div className="row-title">{c.name}</div>
+                    {c.inviteFailed && <div className="row-sub warn">Einladung nicht verschickt</div>}
                     <div className="row-sub">{level === " bad" ? "kein Guthaben" : level === " low" ? "Guthaben knapp" : "Restguthaben"}</div>
                   </div>
                   <span className={`amount${level}`}>{formatMinutes(c.balanceMinutes)}</span>

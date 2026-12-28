@@ -25,16 +25,17 @@ describe("Review-Befunde", () => {
     await paidPackage(kunde.companyId, 300);
     const r = await createWorkRequest(kunde, { description: "Drucker", wantedDate: "2026-12-09", estimatedMinutes: 60 });
     await acceptWorkRequest(admin, r.id, { plannedDate: "2026-12-09" });
-    const buchen = (durationMinutes: number) => createBooking(admin, kunde.companyId, { workDate: "2026-12-09", description: "Drucker", durationMinutes, workRequestId: r.id, overrunReason: "Test" });
+    const buchen = (durationMinutes: number) => createBooking(admin, kunde.companyId, { workDate: "2026-12-09", description: "Drucker", durationMinutes, workRequestId: r.id });
 
-    const { booking: falsch } = await buchen(240);
+    const { booking: falsch } = await buchen(45);
     await cancelBooking(admin, falsch.id, { reason: "falsche Dauer" });
     expect((await listOpenWorkRequests(admin)).map((x) => x.id)).toEqual([r.id]);
     expect((await listMyWorkRequests(kunde)).map((x) => x.status)).toEqual(["accepted"]);
 
     const { booking: richtig } = await buchen(60);
     const [row] = await db.select().from(workRequest).where(eq(workRequest.id, r.id));
-    expect(row).toMatchObject({ status: "done", bookingId: richtig.id });
+    expect(row.status).toBe("done");
+    expect(richtig.workRequestId).toBe(r.id);
     expect(await balanceOf(kunde.companyId)).toBe(240);
   });
 

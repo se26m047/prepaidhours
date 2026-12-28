@@ -8,7 +8,7 @@ export const PASSWORD = "ein-langes-passwort";
 export const sql = postgres(E2E_DATABASE_URL, { max: 2, idle_timeout: 5, onnotice: () => {} });
 
 export async function resetDb() {
-  await sql`truncate work_request, booking_allocation, booking, package, "user", company, verification, rate_limit restart identity cascade`;
+  await sql`truncate work_request_extra, work_request, booking_allocation, booking, package, "user", company, verification, rate_limit restart identity cascade`;
 }
 
 export async function makeUser(role: "admin" | "customer", companyId: string | null = null) {
@@ -22,7 +22,7 @@ export async function makeUser(role: "admin" | "customer", companyId: string | n
 export async function makeCompany(name: string, paidMinutes = 0) {
   const [{ id }] = await sql<{ id: string }[]>`insert into company (name) values (${name}) returning id`;
   if (paidMinutes) {
-    await sql`insert into package (company_id, status, total_minutes, remaining_minutes, hourly_rate_cents, paid_at) values (${id}, 'paid', ${paidMinutes}, ${paidMinutes}, 9000, now())`;
+    await sql`insert into package (company_id, status, total_minutes, remaining_minutes, hourly_rate_cents, paid_at, expires_on) values (${id}, 'paid', ${paidMinutes}, ${paidMinutes}, 9000, now(), current_date + 700)`;
   }
   return id;
 }

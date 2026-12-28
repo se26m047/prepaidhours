@@ -8,9 +8,10 @@ import { balanceOf, LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
 import { lockCompany } from "@/modules/companies/lock";
 import { assertRequestLimit } from "@/modules/companies/request-limit";
 import { tellAdmins, tellCompany } from "@/modules/notifications/inbox";
-import { formatMinutes } from "@/lib/time";
+import { formatDate, formatMinutes } from "@/lib/time";
 import { notifyPackageRequested } from "@/modules/notifications/service";
 import { requiredText } from "@/lib/validation";
+import { todaySql, VALID_MONTHS } from "./validity";
 import { STATUS_LABEL } from "./labels";
 
 // Stunden in Viertelstunden (z. B. 2.5), gespeichert als Minuten.
@@ -114,7 +115,7 @@ export async function markPaid(actor: Actor | null, packageId: string) {
     await lockCompany(tx, found.companyId);
     const [paid] = await tx
       .update(pkg)
-      .set({ status: "paid", remainingMinutes: sql`${pkg.totalMinutes}`, paidAt: sql`now()` })
+      .set({ status: "paid", remainingMinutes: sql`${pkg.totalMinutes}`, paidAt: sql`now()`, expiresOn: sql`(${todaySql} + interval '1 month' * ${VALID_MONTHS})::date` })
       .where(and(eq(pkg.id, packageId), eq(pkg.status, "open")))
       .returning();
     if (!paid) return null;
@@ -122,7 +123,7 @@ export async function markPaid(actor: Actor | null, packageId: string) {
     if ((await balanceOf(paid.companyId, tx)) >= LOW_BALANCE_MINUTES) {
       await tx.update(company).set({ lowBalanceWarnedAt: null }).where(eq(company.id, paid.companyId));
     }
-    await tellCompany(tx, paid.companyId, { title: "Zahlung eingegangen", body: `${formatMinutes(paid.totalMinutes)} stehen jetzt auf Ihrem Guthaben bereit.`, href: "/" });
+    await tellCompany(tx, paid.companyId, { title: "Zahlung eingegangen", body: `${formatMinutes(paid.totalMinutes)} stehen jetzt auf Ihrem Guthaben bereit, gültig bis ${formatDate(paid.expiresOn!)}.`, href: "/" });
     return paid;
   });
   return row ?? noRowError(packageId);

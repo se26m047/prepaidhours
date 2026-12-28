@@ -42,3 +42,8 @@ export function notifyWorkRequested(companyName: string, description: string, wa
     text: `${companyName} bittet um: ${description}\nGewünscht am ${d}.${m}.${y}, geschätzt ${formatMinutes(estimatedMinutes)}.\nDie Anfrage steht im Portal unter „Heute“.`,
   });
 }
+
+/** US-15: 90 und 30 Tage vor dem Ablauf und wenn Stunden verfallen sind */
+export function notifyExpiry(to: string, m: { title: string; body: string }) {
+  return sendMailSafely({ to, subject: m.title, text: m.body });
+}

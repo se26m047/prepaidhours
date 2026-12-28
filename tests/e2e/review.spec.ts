@@ -31,8 +31,8 @@ test("R-05: der Kunde sieht eine abgelehnte Paketanfrage mit Grund, aber nur 30 
 test("R-10: der Admin findet und storniert auch eine Buchung, die älter ist als die neuesten 50", async ({ browser }) => {
   const c = await makeCompany("Viel GmbH");
   const { id, email } = await makeUser("admin");
-  const [p] = await sql`insert into package (company_id, status, total_minutes, remaining_minutes, hourly_rate_cents, paid_at)
-    values (${c}, 'paid', 3000, 2235, 9000, now()) returning id`;
+  const [p] = await sql`insert into package (company_id, status, total_minutes, remaining_minutes, hourly_rate_cents, paid_at, expires_on)
+    values (${c}, 'paid', 3000, 2235, 9000, now(), current_date + 700) returning id`;
   // 51 Buchungen zu 15 Minuten, "Arbeit 51" ist die älteste
   await sql`with b as (
       insert into booking (company_id, created_by, work_date, description, duration_minutes)

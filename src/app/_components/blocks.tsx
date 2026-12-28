@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatCents, formatDate, formatMinutes, today } from "@/lib/time";
 import { LOW_BALANCE_MINUTES } from "@/modules/bookings/service";
+import type { Thread } from "@/modules/work-requests/extra";
 import { BoxIcon, ClockIcon, ListIcon } from "./icons";
 
 /** Farbiges Band oben mit großem Titel. Die erste Karte danach (Klasse "lift") liegt halb darüber. */
@@ -80,7 +81,11 @@ export function BalanceCard({ balance, purchased, audience, foot, lift }: {
   );
 }
 
-type Pkg = { id: string; status: "requested" | "open" | "paid" | "rejected"; totalMinutes: number; remainingMinutes: number; hourlyRateCents: number | null; rejectReason: string | null; requestedAt: Date; paidAt: Date | null };
+type Pkg = { id: string; status: "requested" | "open" | "paid" | "rejected"; totalMinutes: number; remainingMinutes: number; hourlyRateCents: number | null; rejectReason: string | null; requestedAt: Date; paidAt: Date | null; expiresOn: string | null; extensionReason: string | null };
+
+/** US-15: bezahlt, mit Rest, aber nicht mehr gültig */
+export const isExpired = (p: Pkg) => p.status === "paid" && p.remainingMinutes > 0 && p.expiresOn! < today();
+const isUsable = (p: Pkg) => p.status === "paid" && p.remainingMinutes > 0 && !isExpired(p);
 
 const STEP = { requested: 0, open: 1, paid: 2 } as const;
 
@@ -105,7 +110,7 @@ export function packageSubtitle(p: Pkg, audience: "kunde" | "admin") {
     case "open":
       return audience === "kunde" ? "Rechnung verschickt, wartet auf Zahlung" : `Rechnung über ${formatCents(((p.hourlyRateCents ?? 0) * p.totalMinutes) / 60)} offen`;
     case "paid":
-      return `bezahlt am ${formatDate(p.paidAt!)} · noch ${formatMinutes(p.remainingMinutes)} übrig`;
+      return isExpired(p) ? `verfallen am ${formatDate(p.expiresOn!)}, ${formatMinutes(p.remainingMinutes)} nicht verbraucht` : `bezahlt am ${formatDate(p.paidAt!)} · noch ${formatMinutes(p.remainingMinutes)} übrig`;
     case "rejected":
       return `abgelehnt: ${p.rejectReason}`;
   }
@@ -133,8 +138,8 @@ export function PackageCard({ p, audience, foot }: { p: Pkg; audience: "kunde" |
   );
 }
 
-/** Bezahlte Stunden mit Rest, kompakt in einer Karte: was davon noch übrig ist */
-export function PaidList({ packages }: { packages: Pkg[] }) {
+/** Bezahlte Stunden mit Rest, kompakt in einer Karte: was davon noch übrig ist und bis wann es gilt */
+export function PaidList({ packages, action }: { packages: Pkg[]; action?: (p: Pkg) => React.ReactNode }) {
   return (
     <section className="card">
       <div className="rows">
@@ -143,10 +148,12 @@ export function PaidList({ packages }: { packages: Pkg[] }) {
             <span className="icon-circle small paid-dot"><BoxIcon /></span>
             <div className="row-main">
               <div className="row-title">{formatMinutes(p.totalMinutes)} gekauft</div>
-              <div className="row-sub">bezahlt am {formatDate(p.paidAt!)}</div>
+              <div className={`row-sub${p.expiresOn! <= today(90) ? " warn" : ""}`}>gültig bis {formatDate(p.expiresOn!)}</div>
+              {p.extensionReason && <div className="row-sub">verlängert: {p.extensionReason}</div>}
               <div className="meter thin" aria-hidden><span style={{ width: `${(p.remainingMinutes / p.totalMinutes) * 100}%` }} /></div>
             </div>
             <div className="row-end"><span className="amount">{formatMinutes(p.remainingMinutes)}</span><span className="row-sub">übrig</span></div>
+            {action?.(p)}
           </div>
         ))}
       </div>
@@ -156,7 +163,7 @@ export function PaidList({ packages }: { packages: Pkg[] }) {
 
 /** Gekaufte Minuten der Pakete, die noch Guthaben haben: Basis für den Balken */
 export function purchasedOfActive(packages: Pkg[]) {
-  return packages.filter((p) => p.status === "paid" && p.remainingMinutes > 0).reduce((s, p) => s + p.totalMinutes, 0);
+  return packages.filter(isUsable).reduce((s, p) => s + p.totalMinutes, 0);
 }
 
 /** Verbrauchte Minuten über alle bezahlten Pakete, ohne stornierte Buchungen */
@@ -164,9 +171,9 @@ export function usedMinutes(packages: Pkg[]) {
   return packages.filter((p) => p.status === "paid").reduce((s, p) => s + p.totalMinutes - p.remainingMinutes, 0);
 }
 
-/** Aktiv = bezahlt mit Rest, angefragt oder offen. Der Rest ist Verlauf. */
+/** Aktiv = bezahlt mit gültigem Rest, angefragt oder offen. Der Rest ist Verlauf. */
 export function splitPackages<T extends Pkg>(packages: T[]) {
-  const active = packages.filter((p) => p.status === "requested" || p.status === "open" || (p.status === "paid" && p.remainingMinutes > 0));
+  const active = packages.filter((p) => p.status === "requested" || p.status === "open" || isUsable(p));
   const past = packages.filter((p) => !active.includes(p));
   return { active, past };
 }
@@ -189,7 +196,7 @@ export function Pager({ page, total, pageSize, href }: { page: number; total: nu
   );
 }
 
-type WorkReq = { id: string; description: string; wantedDate: string; plannedDate: string | null; estimatedMinutes: number; status: "open" | "accepted" | "done" | "declined"; declineReason?: string | null };
+type WorkReq = { id: string; description: string; wantedDate: string; plannedDate: string | null; estimatedMinutes: number; status: "open" | "accepted" | "done" | "declined"; declineReason?: string | null } & Thread;
 
 /** Wo eine Arbeitsanfrage steht: Angefragt → Angenommen → Erledigt */
 export function WorkSteps({ status }: { status: WorkReq["status"] }) {
@@ -203,10 +210,28 @@ export function WorkSteps({ status }: { status: WorkReq["status"] }) {
   );
 }
 
-type ClosedReq = { id: string; companyName: string; description: string; status: string; estimatedMinutes: number; declineReason: string | null; closedAt: Date | null; bookedMinutes: number | null; overrunReason: string | null };
+type ClosedReq = { id: string; companyName: string; description: string; status: string; estimatedMinutes: number; declineReason: string | null; closedAt: Date | null } & Thread;
+
+const EXTRA_LABEL = { proposed: "wartet auf Zustimmung", approved: "freigegeben", declined: "abgelehnt" } as const;
+
+/** US-13: der Verlauf der zusätzlichen Zeit zu einer Arbeit, älteste Frage zuerst */
+export function ExtraThread({ r, decide }: { r: Thread; decide?: (e: Thread["extras"][number]) => React.ReactNode }) {
+  if (r.extras.length === 0) return null;
+  return (
+    <ul className="thread" aria-label="Zusätzliche Zeit">
+      {r.extras.map((e) => (
+        <li key={e.id} className={e.status}>
+          <b>+ {formatMinutes(e.minutes)}</b> {EXTRA_LABEL[e.status]}
+          <div className="row-sub">{formatDate(e.createdAt)} · {e.reason}</div>
+          {e.status === "proposed" && decide?.(e)}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** Abgeschlossene Anfragen: geschätzt und tatsächlich gebucht nebeneinander */
-export function ClosedRequests({ items, showCompany }: { items: ClosedReq[]; showCompany?: boolean }) {
+export function ClosedRequests({ items, showCompany, action }: { items: ClosedReq[]; showCompany?: boolean; action?: (r: ClosedReq) => React.ReactNode }) {
   return (
     <section className="card">
       <div className="rows">
@@ -218,9 +243,10 @@ export function ClosedRequests({ items, showCompany }: { items: ClosedReq[]; sho
                 {showCompany && `${r.companyName} · `}
                 {r.status === "declined" ? `abgelehnt: ${r.declineReason}` : `erledigt am ${formatDate(r.closedAt!)} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
               </div>
-              {r.overrunReason && <div className="row-sub warn">länger als geschätzt: {r.overrunReason}</div>}
+              <ExtraThread r={r} />
+              {action?.(r)}
             </div>
-            {r.bookedMinutes !== null && <span className="amount">{formatMinutes(r.bookedMinutes)}</span>}
+            {r.status === "done" && <span className="amount">{formatMinutes(r.bookedMinutes)}</span>}
           </div>
         ))}
       </div>
@@ -236,19 +262,20 @@ export function dayLabel(date: string) {
 }
 
 /** US-13: eine Arbeitsanfrage des Kunden als Karte; der Streifen zeigt offen oder abgelehnt */
-export function WorkRequestCard({ r, title, foot }: { r: WorkReq; title?: React.ReactNode; foot?: React.ReactNode }) {
+export function WorkRequestCard({ r, title, foot, decide }: { r: WorkReq; title?: React.ReactNode; foot?: React.ReactNode; decide?: (e: Thread["extras"][number]) => React.ReactNode }) {
   const declined = r.status === "declined";
   return (
-    <article className={`pcard ${declined ? "rejected" : r.status === "accepted" ? "paid" : "requested"}`}>
+    <article className={`pcard ${declined ? "rejected" : r.status === "accepted" || r.status === "done" ? "paid" : "requested"}`}>
       <div className="pcard-body">
         <div className="pcard-top">
-          <h3>{title ?? (declined ? "Anfrage abgelehnt" : r.status === "accepted" ? "Arbeit angenommen" : "Arbeit angefragt")}</h3>
+          <h3>{title ?? (declined ? "Anfrage abgelehnt" : r.status === "accepted" ? "Arbeit angenommen" : r.status === "done" ? "Arbeit erledigt" : "Arbeit angefragt")}</h3>
           <span className="icon-circle"><ListIcon /></span>
         </div>
         <div className="row-title">{r.description}</div>
         <p className="pcard-sub">
-          {declined ? `abgelehnt: ${r.declineReason}` : `${r.status === "accepted" ? `geplant ${dayLabel(r.plannedDate!)}` : `gewünscht ${dayLabel(r.wantedDate)}`} · geschätzt ${formatMinutes(r.estimatedMinutes)}`}
+          {declined ? `abgelehnt: ${r.declineReason}` : `${r.status === "accepted" || r.status === "done" ? `geplant ${dayLabel(r.plannedDate!)}` : `gewünscht ${dayLabel(r.wantedDate)}`}${r.approvedMinutes === r.estimatedMinutes ? ` · geschätzt ${formatMinutes(r.estimatedMinutes)}` : ` · freigegeben ${formatMinutes(r.approvedMinutes)}`}${r.bookedMinutes > 0 ? ` · schon gebucht ${formatMinutes(r.bookedMinutes)}` : ""}`}
         </p>
+        <ExtraThread r={r} decide={decide} />
       </div>
       {foot && <div className="pcard-foot">{foot}</div>}
     </article>

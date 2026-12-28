@@ -287,3 +287,9 @@ dialog.sheet::backdrop { background: rgba(13, 31, 22, 0.4); backdrop-filter: blu
 @supports (corner-shape: squircle) {
   @media (max-width: 560px) { dialog.sheet { border-radius: 38px 38px 0 0; } }
 }
+
+/* US-13: Verlauf der zusätzlichen Zeit zu einer Arbeit */
+.thread { list-style: none; margin: 10px 0 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 10px; }
+.thread li { font-size: 15px; }
+.thread li.declined b { text-decoration: line-through; }
+.thread .foot-actions { margin: 8px 0 0; }

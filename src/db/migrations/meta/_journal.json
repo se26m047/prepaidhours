@@ -29,6 +29,20 @@
       "when": 1797766693700,
       "tag": "0003_requests_and_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798441728110,
+      "tag": "0004_extra_time_and_expiry",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798441730889,
+      "tag": "0005_bookings_belong_to_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "job:expiry": "tsx src/jobs/expiry.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "tsx tests/mutation/run.ts",

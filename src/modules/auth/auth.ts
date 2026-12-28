@@ -6,6 +6,7 @@ import { db } from "@/db/client";
 import * as schema from "@/db/schema";
 import { env } from "@/lib/env";
 import { sendPasswordLink } from "@/modules/notifications/service";
+import { reportInvite } from "./invite-result";
 import { hashPassword, verifyPassword } from "./password";
 
 /** Einladung 48 h (US-05), Passwort vergessen 1 h (US-12) */
@@ -55,10 +56,14 @@ export const auth = betterAuth({
     // Einladungen verschickt nur unser Server selbst (password-links.ts), also ohne HTTP-Anfrage.
     // Mit Anfrage hat jemand „Passwort vergessen“ benutzt. Davon hängt die Gültigkeit in der Mail ab.
     sendResetPassword: async ({ user, url }, request) => {
-      await sendPasswordLink(user.email, url, !request);
+      const sent = await sendPasswordLink(user.email, url, !request);
+      if (!request) reportInvite(user.id, sent);
     },
     // Sonst könnte ein älterer Link das neue Passwort noch einmal überschreiben
-    onPasswordReset: async ({ user }) => deleteOpenLinks(user.id),
+    onPasswordReset: async ({ user }) => {
+      await deleteOpenLinks(user.id);
+      await db.update(schema.user).set({ inviteFailedAt: null }).where(eq(schema.user.id, user.id));
+    },
   },
   session: { expiresIn: 7 * 24 * 60 * 60 },
   rateLimit: {

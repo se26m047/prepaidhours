@@ -24,12 +24,14 @@ export async function sendMail(mail: Mail): Promise<void> {
 
 /**
  * E-Mails gehen nach dem Commit raus. Schlägt der Versand fehl, wird das geloggt,
- * die Daten bleiben gespeichert (docs/architecture.md, Regeln für die Module).
+ * die Daten bleiben gespeichert (docs/architecture.md, Regeln für die Module). Gibt zurück, ob es geklappt hat.
  */
-export async function sendMailSafely(mail: Mail): Promise<void> {
+export async function sendMailSafely(mail: Mail): Promise<boolean> {
   try {
     await sendMail(mail);
+    return true;
   } catch (err) {
     console.error(`E-Mail an ${mail.to} fehlgeschlagen:`, err);
+    return false;
   }
 }

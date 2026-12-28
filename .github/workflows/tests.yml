@@ -51,8 +51,9 @@ jobs:
       - run: |
           cp .env.example .env
           sed -i "s/^BETTER_AUTH_SECRET=.*/BETTER_AUTH_SECRET=$(openssl rand -hex 32)/" .env
-      - run: docker compose --profile deploy build migrate app
+      - run: docker compose --profile deploy build migrate app expiry
       - run: docker compose --profile deploy run --rm migrate
+      - run: docker compose --profile deploy run --rm expiry
       - run: docker compose --profile deploy up -d app
       - name: Die App antwortet und erreicht die Datenbank
         run: curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000/api/health
