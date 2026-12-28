@@ -1,6 +1,6 @@
 # AI-Einsatz
 
-Wir haben Claude (Anthropic) verwendet. In Phase 1 für die Anforderungen, in Phase 2 für die Architektur.
+Wir haben Claude (Anthropic) in allen Phasen verwendet. Die Gesamtbewertung steht in [evaluation.md](evaluation.md). Beim Abgleich mit den Sitzungsprotokollen in Phase 5 haben wir einige Stellen in diesem Dokument richtiggestellt, vor allem, wer etwas entschieden oder geprüft hat.
 
 # Phase 1: Anforderungen
 
@@ -47,32 +47,32 @@ In Phase 2 haben wir Claude Code (Claude Opus 5.5) direkt im Repository verwende
 
 Claude hat zuerst nicht losgeschrieben, sondern zwei Fragen gestellt: welcher Stack (Next.js, Django, Spring Boot) und welches Hosting (Hetzner, Render, FH-Infrastruktur). Begründung: Laut Kurs muss das Team die Technik verstehen und verteidigen können, also soll das Team entscheiden.
 
-Wir haben **Next.js + PostgreSQL** und **Hetzner** gewählt.
+Wir haben **Next.js + PostgreSQL** und **Hetzner** gewählt. Beides war auch die Empfehlung der AI.
 
 ## 2. Architektur, Datenmodell, API und ADRs entwerfen
 
-Prompt (sinngemäß):
+Grundlage waren die Aufgabenstellung und unsere Anforderungen aus Phase 1. Daraus hat die AI diesen Arbeitsauftrag abgeleitet:
 > Phase 2 ist jetzt dran. Erstelle docs/architecture.md (zwei Varianten vergleichen, Technologieauswahl begründen, C4-Diagramm, Datenmodell, API-Design), docs/hosting.md (mindestens zwei Hosting-Optionen mit Kosten) und mindestens zwei ADRs, passend zu unseren Anforderungen.
 
 Was Claude gemacht hat:
 - Zwei Varianten verglichen (modularer Monolith vs. SPA + eigene API) und Microservices mit Begründung ausgeschlossen.
 - Den Überbuchungsschutz (NFA-01) als wichtigste Architekturentscheidung erkannt und drei Lösungen verglichen (Guthaben berechnen + Sperre, Rest pro Paket speichern + Sperre + `CHECK`, `SERIALIZABLE`), siehe ADR-002.
-- Für die Hosting-Preise eine Websuche gemacht. Dabei waren die Quellen nicht einig: Manche nennen noch den alten Servertyp CX22 und Preise von vor der Hetzner-Preiserhöhung im Juni 2026, andere schon CX23 mit ca. 5,49 €. Deshalb stehen die Preise in `hosting.md` als „ca." mit dem Hinweis, sie vor der Abgabe zu prüfen.
+- Für die Hosting-Preise eine Websuche gemacht. Dabei waren die Quellen nicht einig: Manche nennen noch den alten Servertyp CX22 und Preise von vor der Hetzner-Preiserhöhung im Juni 2026, andere schon CX23 mit ca. 5,49 €. In Phase 5 haben wir die Preise mit den Seiten der Anbieter verglichen und in `hosting.md` korrigiert.
 
 ## 3. Architektur von einer zweiten AI prüfen lassen
 
-Den Entwurf haben wir von einer zweiten Claude-Instanz prüfen lassen. Sie hat den Gedankengang des Entwurfs nicht gekannt, sondern nur die fertigen Dokumente gelesen. So sollte sie nicht einfach bestätigen, was die erste Instanz geschrieben hat.
+Den Entwurf hat eine zweite Claude-Instanz geprüft. Den Auftrag dafür hat die erste Instanz formuliert. Sie hat den Gedankengang des Entwurfs nicht gekannt, sondern nur die fertigen Dokumente gelesen. So sollte sie nicht einfach bestätigen, was die erste Instanz geschrieben hat.
 
-Prompt (gekürzt):
+Prompt (gekürzt, aus dem Englischen übersetzt):
 > Du bist ein kritischer Software-Architekt. Lies requirements.md und mvp.md (die Quelle der Wahrheit), dann architecture.md, hosting.md und die ADRs. Finde echte Schwächen, Risiken, Widersprüche zu den Anforderungen, Over-Engineering und unbegründete Entscheidungen. Prüfe besonders, ob Datenmodell und Buchungsablauf US-07, US-08 und NFA-01 wirklich erfüllen, ob die API zum Datenmodell passt und wo es Sicherheitslücken gibt. Höchstens 8 Befunde, je mit Begründung, Vorschlag und Schweregrad.
 
-Ergebnis: 8 Befunde. Das Review fand die Grundarchitektur passend, vor allem die Rückverfolgbarkeit auf die Anforderungs-IDs und den zweifachen Überbuchungsschutz. Die Lücken lagen bei Abläufen, an die wir nicht gedacht hatten.
+Ergebnis: 8 Befunde. Das Review fand die Grundarchitektur passend, vor allem die Rückverfolgbarkeit auf die Anforderungs-IDs und den zweifachen Überbuchungsschutz. Die Lücken lagen bei Abläufen, die im Entwurf fehlten.
 
-## 4. Unsere kritische Prüfung der Befunde
+## 4. Entscheidungen zu den Befunden
 
-Zu jedem Befund hat die erste Claude-Instanz eine Empfehlung gemacht. Wir haben jeden Befund geprüft und entschieden. Zweimal haben wir uns bewusst gegen die Empfehlung entschieden.
+Die Tabelle zeigt zu jedem Befund die Empfehlung der AI und die Entscheidung. Zweimal haben wir anders entschieden, als die AI empfohlen hat.
 
-| # | Befund (Schwere) | Empfehlung der AI | Unsere Entscheidung | Begründung |
+| # | Befund (Schwere) | Empfehlung der AI | Entscheidung | Begründung |
 |---|---|---|---|---|
 | 1 | Kunde kann sich aussperren: kein „Einladung erneut senden", kein „Passwort vergessen" (hoch) | Erneut senden ins MVP, „Passwort vergessen" später als Could | **Beides ins MVP**, US-12 als Must (**gegen** die Empfehlung) | Unsere Kunden sind technisch nicht fit (siehe Zielgruppe im README). Wenn der Zugang nur über einen Anruf beim Dienstleister wiederherstellbar ist, scheitert der Grundablauf an einer verlorenen E-Mail. |
 | 2 | Statuswechsel nicht atomar: zweimal „bezahlt" setzt das Restguthaben zurück, zweimal stornieren gibt doppelt zurück (hoch) | Bedingte Updates, eine Sperrreihenfolge, Tests mit Doppelklick | **Angenommen** | Das ist dieselbe Art Fehler wie das Überbuchen aus Phase 1, nur an einer anderen Stelle. |
@@ -84,19 +84,19 @@ Zu jedem Befund hat die erste Claude-Instanz eine Empfehlung gemacht. Wir haben 
 | 7 | Betrieb: Migrationen beim Start, kein Monitoring, Spam-Gefahr (mittel bis niedrig) | Eigener Migrationsschritt, Uptime-Check, SPF/DKIM, Restore-Test vor der Demo | **Angenommen** | – |
 | 8 | Hosting-Vergleich leicht schief: `FOR UPDATE` ginge auch mit Vercel + Neon (niedrig) | Begründung korrigieren | **Angenommen**, `hosting.md` und ADR-003 korrigiert | Die Entscheidung bleibt gleich, aber sie soll auf den richtigen Gründen stehen. |
 
-Was die AI übersehen hätte, wenn wir nur den ersten Entwurf genommen hätten: Befund 2. Wir hatten den Überbuchungsschutz für das Buchen sauber gelöst und dachten, damit ist NFA-01 erledigt. Ein doppelter Klick auf „bezahlt" hätte das Guthaben trotzdem falsch gemacht, und zwar so, dass kein `CHECK` anschlägt.
+Was im ersten Entwurf gefehlt hat: Befund 2. Der Überbuchungsschutz war nur für das Buchen gelöst. Gefunden hat die Lücke erst die zweite Instanz. Ein doppelter Klick auf „bezahlt" hätte das Guthaben trotzdem falsch gemacht, und zwar so, dass kein `CHECK` anschlägt.
 
 ## Fazit Phase 2
 
-Claude war gut darin, die Anforderungen in technische Entscheidungen zu übersetzen und Alternativen gegenüberzustellen. Den größten Wert hatte aber das zweite, unabhängige Review: Der Entwurf allein hat überzeugend gewirkt und trotzdem Lücken gehabt. Bei zwei Empfehlungen haben wir uns bewusst anders entschieden, weil sie nicht zu unserer Zielgruppe bzw. zu unserem Grundsatz „nichts löschen" gepasst haben. Die Arbeitsteilung hat sich bewährt: Die AI schlägt Optionen vor, eine unabhängige AI sucht Schwächen, und wir entscheiden. Fakten wie Preise mussten wir selbst nachprüfen, weil die Quellen sich widersprochen haben.
+Claude war gut darin, die Anforderungen in technische Entscheidungen zu übersetzen und Alternativen gegenüberzustellen. Den größten Wert hatte aber das zweite, unabhängige Review: Der Entwurf allein hat überzeugend gewirkt und trotzdem Lücken gehabt. Bei zwei Empfehlungen haben wir uns bewusst anders entschieden, weil sie nicht zu unserer Zielgruppe bzw. zu unserem Grundsatz „nichts löschen" gepasst haben.
 
 # Phase 3: Implementierung
 
-Auch in Phase 3 haben wir Claude Code (Claude Opus 5.5) direkt im Repository verwendet. Grundlage waren `docs/architecture.md` und die ADRs. Wir haben nicht die ganze Anwendung mit einem Prompt erzeugt, sondern in kleinen Schritten, jeder mit einem eigenen Commit (siehe `git log`): Setup, Datenbank, Buchen, Pakete, Login, API, Seiten.
+Auch in Phase 3 haben wir Claude Code (Claude Opus 5.5) direkt im Repository verwendet. Grundlage waren `docs/architecture.md` und die ADRs. Der Auftrag für die Grundversion war die Aufgabenstellung und ein kurzer Satz. Die AI hat die Arbeit selbst in Schritte aufgeteilt (Setup, Datenbank, Buchen, Pakete, Login, API, Seiten) und die Commits am Ende nach diesen Themen getrennt. Mit unserem Feedback Schritt für Schritt entstanden ist danach die Überarbeitung der Oberfläche.
 
 ## 1. Neue Funktion generieren: Buchen mit Aufteilung auf Pakete
 
-Auftrag an Claude Code (sinngemäß):
+Vorgabe aus der Architektur, nach der die AI gearbeitet hat (kein eigener Prompt von uns):
 > Implementiere US-07 und US-08 nach ADR-002. Trenne die Regel „ältestes Paket zuerst, aufteilen, sonst ganz ablehnen“ als reine Funktion ohne Datenbank ab, damit wir sie einzeln testen können. Der Service sperrt die bezahlten Pakete mit FOR UPDATE und schreibt Buchung, Restminuten und Zuordnung in einer Transaktion.
 
 Ergebnis: `src/modules/bookings/allocate.ts` (reine Funktion, 5 Unit-Tests) und `createBooking` in `src/modules/bookings/service.ts`. Die eigene Datei `allocate.ts` war schon in der Projektstruktur in `docs/architecture.md` geplant. So bleibt die Regel lesbar und ohne Datenbank testbar.
@@ -111,18 +111,19 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 
 **Fehlermeldungen im Probelauf.** Beim Durchspielen des MVP-Ablaufs über die echte API kamen zwei Meldungen mit Rohwerten zurück: „Übrig sind nur noch 0 Minuten“ und „das Paket ist im Status paid“. US-08 verlangt eine verständliche Meldung, wie viel noch übrig ist. Jetzt steht dort „0:00 h“ und „schon bezahlt“.
 
-**Guthaben 0:00 h in den Firmenlisten.** Beim Testen der neuen Oberfläche auf dem iPad zeigte eine Firma mit 25 bezahlten Stunden ein Guthaben von 0:00 h. Die Tests waren grün, weil sie das Guthaben nur über `balanceOf()` prüften, nicht über die Listen. Ursache: Die AI hat das Guthaben als Unterabfrage mit Drizzle-Spalten geschrieben. Bei einer Abfrage über nur eine Tabelle lässt Drizzle die Tabellennamen weg, so wurde daraus `"company_id" = "id"`, und PostgreSQL verglich zwei Spalten derselben Paketzeile. Jetzt nennt die Unterabfrage ihre Tabellen ausdrücklich, und ein neuer Test prüft das Guthaben mit zwei Firmen in allen vier Abfragen. Mit der alten Abfrage schlägt dieser Test fehl.
+**Guthaben 0:00 h in den Firmenlisten.** Beim Testen auf dem iPad zeigte eine Firma trotz bezahlter Stunden ein Guthaben von 0:00 h. Kurz danach fiel derselbe Fehler unabhängig davon auch der AI auf ihren Screenshots auf. Die Tests waren grün, weil sie das Guthaben nur über `balanceOf()` prüften, nicht über die Listen. Ursache: Die AI hat das Guthaben als Unterabfrage mit Drizzle-Spalten geschrieben. Bei einer Abfrage über nur eine Tabelle lässt Drizzle die Tabellennamen weg, so wurde daraus `"company_id" = "id"`, und PostgreSQL verglich zwei Spalten derselben Paketzeile. Jetzt nennt die Unterabfrage ihre Tabellen ausdrücklich, und ein neuer Test prüft das Guthaben mit zwei Firmen in allen vier Abfragen. Mit der alten Abfrage schlägt dieser Test fehl.
 
 ## 3. Refactoring
 
 - **Passwort-Hashing an einer Stelle:** Better Auth und das Seed-Skript haben das Hashing zuerst jeweils selbst aufgerufen. Jetzt verwenden beide `hashPassword()` aus `password.ts`. Damit kann der Algorithmus nur an einer Stelle falsch sein.
 - **Status-Texte:** Die deutschen Bezeichnungen der Paketstatus lagen zuerst bei den Seiten. Als auch der Service sie für Fehlermeldungen brauchte, haben wir sie nach `src/modules/packages/labels.ts` verschoben, damit der Service nicht von der Oberfläche abhängt.
 
-## 4. Was wir an der AI-Arbeit selbst geprüft haben
+## 4. Wie die AI-Arbeit geprüft wurde
 
-- **Ist der wichtigste Test überhaupt aussagekräftig?** Alle 17 Tests waren beim ersten Lauf grün. Das haben wir nicht einfach geglaubt. Wir haben die Zeilensperre (`.for("update")`) testweise entfernt: Der Test aus NFA-01 schlug fehl, nur 2 statt 5 Buchungen gingen durch. Erst damit war klar, dass der Test den Fehler wirklich findet. Die Sperre ist danach wieder drin.
-- **Verhält sich Better Auth so, wie der Entwurf annimmt?** Die Einladung setzt voraus, dass Better Auth beim Passwort-Reset ein Konto anlegt, wenn der Benutzer noch keins hat. Das stand nicht in der Doku. Wir haben es im Quellcode von Better Auth nachgelesen (`resetCredentialPassword`) und im Probelauf bestätigt.
+- **Ist der wichtigste Test überhaupt aussagekräftig?** Alle 17 Tests waren beim ersten Lauf grün. Die AI hat daraufhin selbst die Zeilensperre (`.for("update")`) testweise entfernt: Der Test aus NFA-01 schlug fehl, nur 2 statt 5 Buchungen gingen durch. Erst damit war klar, dass der Test den Fehler wirklich findet. Die Sperre ist danach wieder drin.
+- **Verhält sich Better Auth so, wie der Entwurf annimmt?** Die Einladung setzt voraus, dass Better Auth beim Passwort-Reset ein Konto anlegt, wenn der Benutzer noch keins hat. Die AI hat das im Quellcode von Better Auth nachgelesen (`resetCredentialPassword`) und im Probelauf bestätigt.
 - **Abhängigkeiten:** Alle Pakete sind auf eine feste Version gepinnt. Für E-Mails verwenden wir kein SDK, sondern einen einzigen `fetch`-Aufruf an die Brevo-API. Statt einer UI-Bibliothek gibt es eine CSS-Datei.
+- **Bedienung:** Wir selbst haben die App auf dem iPad ausprobiert. Dass die erste Oberfläche nicht verständlich war, ist nur dabei aufgefallen.
 
 ## Unterschiede zwischen AI-Vorschlag und finaler Umsetzung
 
@@ -134,11 +135,11 @@ Ursache: Die Bibliothek exportiert den Algorithmus als `const enum`, und Next.js
 | Caddy für HTTPS | Phase-2-Architektur | Cloudflare Tunnel | ADR-005 |
 | Guthaben in Firmenlisten | Unterabfrage mit Drizzle-Spalten | Tabellennamen ausdrücklich, eigener Test | ergab immer 0:00 h, siehe oben |
 | Bedienung | Formulare direkt auf der Seite | ein nächster Schritt pro Ansicht, Aktionen in einem Panel, Dauer zum Antippen | im Test auf dem iPad war die erste Version ohne Erklärung nicht bedienbar |
-| Arbeitsanfrage (US-13) | keine, die Anforderung fehlte | neue Tabelle, Erledigen nur zusammen mit der Buchung | beim Test auf dem iPad fiel auf, dass Kunden keine Arbeit anfordern konnten; die Entscheidung dafür war unsere, die Umsetzung und 7 Tests hat die AI geschrieben, die Tests haben wir mit einer absichtlich kaputten Bedingung geprüft |
+| Arbeitsanfrage (US-13) | keine, die Anforderung fehlte | neue Tabelle, Erledigen nur zusammen mit der Buchung | beim Test auf dem iPad fiel auf, dass Kunden keine Arbeit anfordern konnten; die AI hat die Lösung vorgeschlagen, wir haben zugestimmt; Umsetzung, 7 Tests und die Gegenprobe mit einer absichtlich kaputten Bedingung kamen von der AI |
 
 ## Fazit Phase 3
 
-Claude Code hat den größten Teil des Codes geschrieben. Den Unterschied haben die kleinen Schritte und die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen, das falsche Guthaben in den Listen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
+Claude Code hat den Code geschrieben. Den Unterschied haben die Prüfungen danach gemacht: der Typfehler, die unverständlichen Meldungen, das falsche Guthaben in den Listen und die Frage, ob der wichtigste Test überhaupt etwas prüft, sind erst beim Prüfen aufgefallen und nicht beim Generieren.
 
 # Phase 4: Qualitätssicherung und Tests
 
@@ -161,13 +162,35 @@ Der letzte Satz war wichtig. Die 22 offenen Fragen zeigen, wo unsere Anforderung
 
 - **27 grüne Tests, trotzdem Fehler.** Die Tests aus Phase 3 haben Login, API-Routen und Export gar nicht berührt. Die neuen Tests fanden im unveränderten Code sofort fünf Fehler.
 - **Das Review hat ein Problem ausgeschlossen, das es gibt** (Login-Limit hinter Cloudflare). Es hatte sich auf eine Annahme gestützt, die es selbst als ungeprüft markiert hatte.
-- **Nicht jeder Vorschlag passt.** Bei R-09 hätte der Vorschlag die Sperrlogik aus ADR-002 verändert, um eine seltene fehlende Erinnerungsmail zu verhindern. Das Risiko steht in keinem Verhältnis zum Nutzen.
-- **Auch die Korrekturen wurden geprüft:** Die Tests zu den Befunden liefen zuerst gegen den alten Code und mussten dort fehlschlagen.
+- **Nicht jede Empfehlung passt.** Die AI wollte R-09 (eine seltene fehlende Warnung) und R-15 (unbegrenzt viele Anfragen) nicht beheben. Wir haben in Phase 5 bei beiden anders entschieden: Die Warnung muss verlässlich kommen, und Anfragen sind begrenzt.
+- **Auch die Korrekturen wurden geprüft:** Fünf Fehler haben Tests schon vor der Korrektur gezeigt. Die Tests zu weiteren Befunden liefen nachträglich gegen eine Kopie des alten Codes und schlugen dort fehl.
 
 ## 3. Wer prüft die Tests?
 
-In Phase 3 haben wir einmal von Hand die Zeilensperre entfernt, um zu sehen, ob der Test es merkt. Das macht jetzt `npm run test:mutation` für zwölf wichtige Stellen automatisch. Dieses Ergebnis sagt uns mehr als die Testabdeckung: Abdeckung zeigt, dass eine Zeile gelaufen ist, aber nicht, dass ein Fehler darin auffallen würde.
+In Phase 3 hat die AI einmal die Zeilensperre entfernt, um zu sehen, ob der Test es merkt. Das macht jetzt `npm run test:mutation` für sechzehn wichtige Stellen automatisch. Dieses Ergebnis sagt uns mehr als die Testabdeckung: Abdeckung zeigt, dass eine Zeile gelaufen ist, aber nicht, dass ein Fehler darin auffallen würde.
 
 ## Fazit Phase 4
 
-Die AI hat in kurzer Zeit viele Tests und Befunde geliefert. Brauchbar wurden sie durch drei Dinge: getrennte Rollen, der Test gegen den alten Code und die Frage bei jedem Befund, ob er stimmt *und* ob er für unsere Kunden wichtig ist.
+Die AI hat in kurzer Zeit viele Tests und Befunde geliefert. Brauchbar wurden sie durch drei Dinge: getrennte Rollen, der Test gegen den alten Code und die Frage, ob ein Befund stimmt *und* ob er für unsere Kunden wichtig ist. Die Bewertung der Befunde kam ebenfalls von der AI, bei R-09 und R-15 haben wir anders entschieden. Drei fachliche Lücken haben wir erst danach beim Ausprobieren gefunden, zum Beispiel dass sich eine Anfrage über 1:30 h ohne Hinweis mit 3:00 h buchen ließ (siehe `docs/requirements.md`, Änderungen in Phase 4).
+
+# Phase 5: Evaluation und letzte Entscheidungen
+
+In Phase 5 haben wir Claude Code mit Claude Opus 5.6 verwendet, für drei Aufgaben:
+
+| Aufgabe | Was die AI gemacht hat | Was von uns kam |
+|---|---|---|
+| Evaluation | Belege aus Git und den Sitzungen gesammelt, geprüft und formuliert | Einschätzungen, Entscheidungen und Lessons Learned |
+| Offene Fragen | Fragen mit mehreren Antworten und ihren Vor- und Nachteilen vorgelegt, andere Software verglichen | jede Entscheidung |
+| Umsetzung | Tests und Code nach unseren Entscheidungen | die Regeln, zum Teil gegen den Vorschlag der AI |
+
+## Entscheiden mit Optionen statt mit fertigen Lösungen
+
+In den Phasen davor hat uns gestört, dass die AI Lücken mit Annahmen füllt. In Phase 5 musste sie deshalb zuerst fragen. Ein Beispiel: Was passiert, wenn eine Arbeit länger dauert, als der Kunde geschätzt hat? Zur Auswahl standen eine Zustimmung ab 15 %, ab 50 % oder immer. Wir haben „immer“ gewählt und den Ablauf selbst beschrieben:
+
+> Before extra work it must be approved, you do what you get paid for […] you can book extra on that job like a thread and you add extra hours even if its not on the same day
+
+Daraus ist die Freigabe von zusätzlicher Zeit entstanden (US-13). Alle Entscheidungen aus Phase 5 stehen in `docs/requirements.md`.
+
+## Was wir dabei gelernt haben
+
+Fragen mit echten Alternativen haben besser funktioniert als ein fertiger Vorschlag. Die Regel war klar, bevor Code entstand, und die Tests konnten gegen unsere Entscheidung prüfen statt gegen eine Annahme der AI.
